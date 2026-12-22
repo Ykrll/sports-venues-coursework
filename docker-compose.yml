@@ -1,0 +1,125 @@
+name: sports-venues
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sports-venues-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-sports_venues}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-sports_venues}']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - sports-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: sports-venues-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks:
+      - sports-net
+
+  server:
+    build:
+      context: .
+      dockerfile: src/apps/server/Dockerfile
+    image: sports-venues-server:local
+    container_name: sports-venues-server
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-sports_venues}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-sports-venues-secret}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - '${SERVER_PORT:-3000}:3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/ready').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks:
+      - sports-net
+
+  # Одноразовое заполнение БД демо-данными: docker compose --profile seed run --rm seed
+  seed:
+    profiles: ['seed']
+    image: sports-venues-server:local
+    build:
+      context: .
+      dockerfile: src/apps/server/Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-sports_venues}?schema=public
+      FORCE_SEED: ${FORCE_SEED:-false}
+    entrypoint:
+      [
+        'sh',
+        '-c',
+        'cd /app/src/apps/server && ./node_modules/.bin/prisma migrate deploy && node prisma/seed.mjs',
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sports-net
+
+  web:
+    build:
+      context: .
+      dockerfile: src/apps/web/Dockerfile
+      args:
+        VITE_API_URL: /api
+    image: sports-venues-web:local
+    container_name: sports-venues-web
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - '${WEB_PORT:-8080}:80'
+    networks:
+      - sports-net
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  sports-net:
+    driver: bridge

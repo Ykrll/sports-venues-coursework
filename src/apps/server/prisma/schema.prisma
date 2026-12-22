@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum VenueType {
+  FOOTBALL
+  BASKETBALL
+  TENNIS
+  VOLLEYBALL
+  BADMINTON
+  TABLE_TENNIS
+  OTHER
+}
+
+enum SlotStatus {
+  AVAILABLE
+  BOOKED
+  BLOCKED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum SubscriptionType {
+  MONTHLY
+  YEARLY
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  phone     String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  bookings      Booking[]
+  reviews       Review[]
+  subscriptions Subscription[]
+
+  @@map("users")
+}
+
+model Venue {
+  id           String    @id @default(uuid())
+  name         String
+  type         VenueType
+  address      String
+  description  String?
+  pricePerHour Float
+  imageUrl     String?
+  amenities    String[]  @default([])
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  slots   Slot[]
+  reviews Review[]
+
+  @@index([type])
+  @@index([isActive])
+  @@map("venues")
+}
+
+model Slot {
+  id        String     @id @default(uuid())
+  venueId   String
+  startTime DateTime   @db.Timestamptz(3)
+  endTime   DateTime   @db.Timestamptz(3)
+  status    SlotStatus @default(AVAILABLE)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  venue    Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([venueId, startTime])
+  @@index([venueId])
+  @@index([startTime])
+  @@index([venueId, startTime, endTime])
+  @@map("slots")
+}
+
+model Booking {
+  id                 String        @id @default(uuid())
+  userId             String
+  slotId             String
+  status             BookingStatus @default(PENDING)
+  basePrice          Float
+  discountPercent    Int           @default(0)
+  totalPrice         Float
+  paymentStatus      PaymentStatus @default(PENDING)
+  paymentId          String?
+  refundAmount       Float?
+  cancellationReason String?
+  notes              String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slot Slot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([slotId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("bookings")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  userId    String
+  venueId   String
+  rating    Int
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, venueId])
+  @@index([venueId])
+  @@map("reviews")
+}
+
+model Subscription {
+  id         String           @id @default(uuid())
+  userId     String
+  type       SubscriptionType
+  discount   Int
+  validFrom  DateTime         @default(now())
+  validUntil DateTime
+  isActive   Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isActive])
+  @@map("subscriptions")
+}

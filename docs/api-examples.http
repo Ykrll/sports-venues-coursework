@@ -1,0 +1,256 @@
+# Примеры запросов к API «Спортплощадки „Играем?“»
+# Файл рассчитан на расширение REST Client (VS Code) или ручной запуск через curl.
+# Перед запуском подставьте актуальную дату в пределах ближайших 14 дней.
+
+@baseUrl = http://localhost:3000
+@api = {{baseUrl}}/api
+@userEmail = user@sports-venues.com
+@adminEmail = admin@sports-venues.com
+@password = password123
+@bookingDate = 2026-12-25
+
+### Проверка жизнеспособности (liveness)
+GET {{baseUrl}}/health
+
+### Проверка готовности (readiness, проверяет подключение к БД)
+GET {{baseUrl}}/ready
+
+### Метрики Prometheus
+GET {{baseUrl}}/metrics
+
+### Регистрация нового пользователя
+# @name register
+POST {{api}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "player@example.com",
+  "password": "Password123",
+  "name": "Новый игрок",
+  "phone": "+375291112233"
+}
+
+### Вход пользователя
+# @name loginUser
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{userEmail}}",
+  "password": "{{password}}"
+}
+
+### Вход администратора
+# @name loginAdmin
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{password}}"
+}
+
+@userToken = {{loginUser.response.body.data.token}}
+@adminToken = {{loginAdmin.response.body.data.token}}
+
+### Текущий профиль
+GET {{api}}/auth/me
+Authorization: Bearer {{userToken}}
+
+### Изменение профиля
+PATCH {{api}}/auth/me
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "name": "Тестовый пользователь",
+  "phone": "+375290000002"
+}
+
+### Смена пароля (пример; после выполнения верните прежний пароль обратно)
+PATCH {{api}}/auth/password
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{password}}",
+  "newPassword": "NewPassword456"
+}
+
+### Каталог площадок: поиск, фильтры, сортировка, пагинация
+# @name venues
+GET {{api}}/venues?search=Динамо&type=FOOTBALL&minPrice=10&maxPrice=100&sort=price_asc&page=1&limit=6
+
+### Все площадки, включая скрытые (только для администратора)
+GET {{api}}/venues?includeInactive=true&limit=100
+Authorization: Bearer {{adminToken}}
+
+@venueId = {{venues.response.body.data.items[0].id}}
+
+### Карточка площадки
+GET {{api}}/venues/{{venueId}}
+Authorization: Bearer {{userToken}}
+
+### Расписание площадки на дату (только свободные слоты)
+# @name slots
+GET {{api}}/slots?venueId={{venueId}}&date={{bookingDate}}&status=AVAILABLE&limit=20
+
+@slotId = {{slots.response.body.data.items[0].id}}
+
+### Создание бронирования
+# @name createBooking
+POST {{api}}/bookings
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "slotId": "{{slotId}}",
+  "notes": "Нужны ракетки и мяч"
+}
+
+@bookingId = {{createBooking.response.body.data.id}}
+
+### Мои бронирования
+GET {{api}}/bookings?scope=own&page=1&limit=10
+Authorization: Bearer {{userToken}}
+
+### Оплата бронирования (тестовый платёжный шлюз)
+POST {{api}}/bookings/{{bookingId}}/pay
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{}
+
+### Отмена бронирования (возврат 100 % при отмене более чем за 24 часа)
+POST {{api}}/bookings/{{bookingId}}/cancel
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "reason": "Изменились планы"
+}
+
+### Оформление месячного абонемента (−10 %)
+POST {{api}}/subscriptions
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "type": "MONTHLY"
+}
+
+### Оформление годового абонемента (−20 %)
+POST {{api}}/subscriptions
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "type": "YEARLY"
+}
+
+### Мой абонемент и история
+GET {{api}}/subscriptions/my
+Authorization: Bearer {{userToken}}
+
+### Отзывы по площадке
+GET {{api}}/reviews?venueId={{venueId}}&sort=newest&page=1&limit=10
+
+### Статистика оценок
+GET {{api}}/reviews/stats?venueId={{venueId}}
+
+### Создание отзыва (доступно только после завершённой брони)
+POST {{api}}/reviews
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "venueId": "{{venueId}}",
+  "rating": 5,
+  "comment": "Отличное покрытие и удобная раздевалка"
+}
+
+# ===================== Администрирование =====================
+
+### Все бронирования
+GET {{api}}/bookings?scope=all&page=1&limit=10&sort=created_desc
+Authorization: Bearer {{adminToken}}
+
+### Завершение подтверждённой брони
+PATCH {{api}}/bookings/{{bookingId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "COMPLETED"
+}
+
+### Создание площадки
+# @name createVenue
+POST {{api}}/venues
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Бадминтон-центр «Старт»",
+  "type": "BADMINTON",
+  "address": "г. Минск, ул. Притыцкого, 15",
+  "description": "Три корта с профессиональным покрытием",
+  "pricePerHour": 35,
+  "amenities": ["Душ", "Парковка", "Прокат ракеток"],
+  "isActive": true
+}
+
+@newVenueId = {{createVenue.response.body.data.id}}
+
+### Изменение площадки
+PATCH {{api}}/venues/{{newVenueId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "pricePerHour": 40,
+  "description": null
+}
+
+### Создание одного слота
+POST {{api}}/slots
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "venueId": "{{newVenueId}}",
+  "startTime": "2026-12-26T18:00:00.000Z",
+  "endTime": "2026-12-26T19:00:00.000Z",
+  "status": "AVAILABLE"
+}
+
+### Массовая генерация слотов на период
+POST {{api}}/slots/bulk
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "venueId": "{{newVenueId}}",
+  "dateFrom": "2026-12-26",
+  "dateTo": "2026-12-28",
+  "dailyStart": "09:00",
+  "dailyEnd": "21:00",
+  "durationMinutes": 60
+}
+
+### Блокировка слота
+PATCH {{api}}/slots/{{slotId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "BLOCKED"
+}
+
+### Все абонементы пользователей
+GET {{api}}/subscriptions?page=1&limit=20
+Authorization: Bearer {{adminToken}}
+
+### Удаление площадки
+DELETE {{api}}/venues/{{newVenueId}}
+Authorization: Bearer {{adminToken}}

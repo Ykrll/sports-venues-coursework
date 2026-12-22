@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sports-venues-config
+  labels:
+    app.kubernetes.io/name: sports-venues
+    app.kubernetes.io/component: config
+data:
+  NODE_ENV: production
+  PORT: '3000'
+  HOST: 0.0.0.0
+  REDIS_URL: redis://redis:6379
+  CORS_ORIGIN: '*'
+  PAYMENT_PROVIDER: mock
+  LOG_LEVEL: info

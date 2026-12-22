@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sports_venues_test?schema=public
+  TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sports_venues_test?schema=public
+
+jobs:
+  quality:
+    name: Качество кода и тесты
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sports_venues_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sports_venues_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Получение кода
+        uses: actions/checkout@v4
+
+      - name: Установка pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Установка Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Установка зависимостей
+        run: pnpm install --frozen-lockfile
+
+      - name: Генерация Prisma Client
+        run: pnpm --filter @sports-venues/server prisma:generate
+
+      - name: Проверка стиля кода (ESLint)
+        run: pnpm lint
+
+      - name: Проверка типов (TypeScript)
+        run: pnpm typecheck
+
+      - name: Unit- и интеграционные тесты
+        run: pnpm test
+
+      - name: Сборка сервера и клиента
+        run: pnpm build
+
+      - name: Проверка артефактов PWA
+        run: |
+          test -f src/apps/web/dist/index.html
+          test -f src/apps/web/dist/sw.js
+          test -f src/apps/web/dist/manifest.webmanifest
+          test -f src/apps/web/dist/icons/icon-192.png
+
+  e2e:
+    name: E2E-тесты (Playwright)
+    runs-on: ubuntu-latest
+    needs: quality
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sports_venues_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sports_venues_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Получение кода
+        uses: actions/checkout@v4
+
+      - name: Установка pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Установка Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Установка зависимостей
+        run: pnpm install --frozen-lockfile
+
+      - name: Генерация Prisma Client
+        run: pnpm --filter @sports-venues/server prisma:generate
+
+      - name: Подготовка тестовой БД (миграции и демо-данные)
+        run: |
+          pnpm --filter @sports-venues/server prisma:migrate:deploy
+          pnpm --filter @sports-venues/server prisma:seed
+
+      - name: Установка браузера Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Запуск E2E-тестов
+        run: pnpm test:e2e
+
+      - name: Сохранение отчёта Playwright при ошибке
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  docker:
+    name: Docker-образы и smoke-тест Compose
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - name: Получение кода
+        uses: actions/checkout@v4
+
+      - name: Сборка образа сервера
+        run: docker build -f src/apps/server/Dockerfile -t sports-venues-server:local .
+
+      - name: Сборка образа фронтенда
+        run: docker build -f src/apps/web/Dockerfile -t sports-venues-web:local .
+
+      - name: Проверка конфигурации Docker Compose
+        run: docker compose config -q
+
+      - name: Запуск стека Docker Compose
+        run: docker compose up -d --no-build
+
+      - name: Ожидание готовности приложения
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health > /dev/null 2>&1; then
+              echo "Приложение готово (попытка $i)"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Заполнение демо-данными и проверка API
+        run: |
+          docker compose --profile seed run --rm seed
+          curl -fsS "http://localhost:8080/api/venues?limit=3" | grep -q '"success":true'
+          curl -fsS -X POST http://localhost:8080/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"admin@sports-venues.com","password":"password123"}' | grep -q '"token"'
+          curl -fsS http://localhost:8080/ | grep -q 'Играем'
+          echo "Smoke-тест Docker Compose пройден"
+
+      - name: Диагностика при ошибке
+        if: failure()
+        run: docker compose logs --tail=100
+
+      - name: Остановка стека
+        if: always()
+        run: docker compose down -v

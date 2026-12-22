@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" role="img" aria-label="Баскетбольная площадка">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c2410c"/>
+      <stop offset="1" stop-color="#7c2d12"/>
+    </linearGradient>
+    <pattern id="boards" width="46" height="46" patternUnits="userSpaceOnUse">
+      <rect width="46" height="46" fill="none"/>
+      <path d="M0 46 L46 0" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="500" fill="url(#bg)"/>
+  <rect width="800" height="500" fill="url(#boards)"/>
+  <ellipse cx="690" cy="60" rx="230" ry="150" fill="#fdba74" fill-opacity="0.22"/>
+  <ellipse cx="80" cy="470" rx="240" ry="150" fill="#fb923c" fill-opacity="0.18"/>
+  <g transform="translate(70 82) skewY(-5)">
+    <rect x="0" y="0" width="660" height="340" rx="14" fill="#9a3412" fill-opacity="0.55" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+    <line x1="330" y1="0" x2="330" y2="340" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+    <circle cx="330" cy="170" r="52" fill="none" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+    <path d="M0 60 H110 V280 H0" fill="none" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+    <path d="M660 60 H550 V280 H660" fill="none" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+    <path d="M0 125 H70 A110 110 0 0 1 70 215 H0" fill="none" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+    <path d="M660 125 H590 A110 110 0 0 0 590 215 H660" fill="none" stroke="#ffedd5" stroke-opacity="0.85" stroke-width="4"/>
+  </g>
+  <g transform="translate(650 120)">
+    <circle r="58" fill="#f97316" stroke="#7c2d12" stroke-width="5"/>
+    <path d="M-58 0 H58 M0 -58 V58" stroke="#7c2d12" stroke-width="5" fill="none"/>
+    <path d="M-42 -40 C-18 -18 -18 18 -42 40" stroke="#7c2d12" stroke-width="5" fill="none"/>
+    <path d="M42 -40 C18 -18 18 18 42 40" stroke="#7c2d12" stroke-width="5" fill="none"/>
+  </g>
+  <text x="44" y="446" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#fff7ed" letter-spacing="1">БАСКЕТБОЛЬНАЯ ПЛОЩАДКА</text>
+</svg>
