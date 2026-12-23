@@ -2183,8 +2183,44 @@ textarea {
 
   .site-header__inner {
     flex-wrap: wrap;
-    gap: 10px;
-    padding: 10px 0;
+    gap: 8px 10px;
+    padding: 10px 16px;
+  }
+
+  .logo {
+    gap: 8px;
+  }
+
+  .logo__mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .logo__text strong {
+    font-size: 16px;
+  }
+
+  .logo__text small {
+    display: none;
+  }
+
+  .site-header__actions {
+    gap: 6px;
+  }
+
+  .realtime-dot {
+    padding: 4px 6px;
+  }
+
+  .auth-links,
+  .user-menu {
+    gap: 6px;
+  }
+
+  .auth-links .button,
+  .user-menu .button {
+    padding: 7px 8px;
+    font-size: 12px;
   }
 
   .nav {
@@ -2192,6 +2228,12 @@ textarea {
     width: 100%;
     margin-left: 0;
     overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .nav__link {
+    padding: 7px 12px;
+    white-space: nowrap;
   }
 
   .user-menu__name,
