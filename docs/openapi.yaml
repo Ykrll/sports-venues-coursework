@@ -6,9 +6,12 @@ info:
     REST API платформы бронирования спортивных площадок и управления расписанием.
     Все успешные ответы имеют вид `{ "success": true, "data": ... }`,
     ошибки — `{ "success": false, "error": { "code": "...", "message": "...", "details": [...] } }`.
+    Строковые поля запросов не должны содержать символ `\u0000` — иначе возвращается 400 `VALIDATION_ERROR`.
   contact:
     name: Ярмак К. А., группа АС-65
 servers:
+  - url: /
+    description: Текущий хост (через nginx или напрямую)
   - url: http://localhost:3000
     description: Локальный запуск
 tags:
@@ -489,7 +492,7 @@ components:
               $ref: '#/components/schemas/ReviewStats'
     Subscription:
       type: object
-      required: [id, userId, type, discount, validFrom, validUntil, isActive]
+      required: [id, userId, type, discount, price, validFrom, validUntil, isActive]
       properties:
         id:
           type: string
@@ -503,6 +506,9 @@ components:
         discount:
           type: integer
           description: Скидка в процентах
+        price:
+          type: number
+          description: Стоимость абонемента в BYN (фиксируется на сервере)
         validFrom:
           type: string
           format: date-time
@@ -554,6 +560,24 @@ components:
               allOf:
                 - $ref: '#/components/schemas/Subscription'
               nullable: true
+            plans:
+              type: array
+              description: Доступные тарифы с ценами, скидками и сроками
+              items:
+                $ref: '#/components/schemas/SubscriptionPlan'
+    SubscriptionPlan:
+      type: object
+      required: [type, discount, price, days]
+      properties:
+        type:
+          type: string
+          enum: [MONTHLY, YEARLY]
+        discount:
+          type: integer
+        price:
+          type: number
+        days:
+          type: integer
     SubscriptionListResponse:
       type: object
       required: [success, data]
@@ -733,6 +757,10 @@ paths:
     get:
       tags: [Venues]
       summary: Список площадок с фильтрами и пагинацией
+      description: |
+        Фильтрация, сортировка и пагинация выполняются в базе данных.
+        Скрытые площадки (isActive = false) возвращаются только администратору
+        (или при явном includeInactive=true с его стороны).
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -908,6 +936,13 @@ paths:
     get:
       tags: [Slots]
       summary: Список слотов с фильтрами и пагинацией
+      description: |
+        Анонимным пользователям и обычным пользователям возвращаются только будущие слоты
+        активных площадок. Администратор (JWT в заголовке Authorization) видит все слоты,
+        включая прошедшие и слоты скрытых площадок.
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/LimitParam'
@@ -1067,6 +1102,9 @@ paths:
     patch:
       tags: [Slots]
       summary: Изменение слота (администратор)
+      description: |
+        Позволяет изменить дату/время и статус (AVAILABLE/BLOCKED) незабронированного слота.
+        Проверяются пересечения и запрет переноса в прошлое.
       security:
         - bearerAuth: []
       parameters:
@@ -1187,6 +1225,8 @@ paths:
         Создаёт бронирование в статусе PENDING и переводит слот в BOOKED.
         Если у пользователя есть активный абонемент, применяется его скидка.
         Цена рассчитывается по длительности слота. Оплата выполняется отдельным mock-эндпоинтом.
+        Прошедший слот отклоняется с ошибкой 400 SLOT_IN_PAST, слот скрытой площадки —
+        с ошибкой 400 VENUE_INACTIVE, занятый или заблокированный слот — с ошибкой 409.
       security:
         - bearerAuth: []
       requestBody:
@@ -1243,7 +1283,9 @@ paths:
     post:
       tags: [Bookings]
       summary: Оплата бронирования (заглушка)
-      description: Переводит PENDING → CONFIRMED, paymentStatus PENDING → PAID, генерирует mock paymentId.
+      description: |
+        Доступна владельцу брони или администратору. Переводит PENDING → CONFIRMED,
+        paymentStatus PENDING → PAID, генерирует mock paymentId.
       security:
         - bearerAuth: []
       parameters:
@@ -1269,7 +1311,8 @@ paths:
       summary: Отмена бронирования с расчётом возврата
       description: |
         Доступна до начала слота для владельца или администратора.
-        Возврат: более 24 ч — 100 %, от 12 до 24 ч — 50 %, менее 12 ч — 0 %.
+        Возврат для пользователя: более 24 ч — 100 %, от 12 до 24 ч — 50 %, менее 12 ч — 0 %.
+        Отмена администратором — всегда возврат 100 % (для оплаченной брони).
         Слот освобождается (статус AVAILABLE).
       security:
         - bearerAuth: []
@@ -1306,7 +1349,9 @@ paths:
     patch:
       tags: [Bookings]
       summary: Изменение статуса бронирования (администратор)
-      description: Поддерживаются переходы в COMPLETED (из CONFIRMED) и CANCELLED (с правилами отмены).
+      description: |
+        Поддерживаются переходы в COMPLETED (из CONFIRMED, только после окончания слота,
+        иначе 409 SLOT_NOT_FINISHED) и CANCELLED (отмена администратором с возвратом 100 %).
       security:
         - bearerAuth: []
       parameters:
@@ -1504,7 +1549,8 @@ paths:
   /api/subscriptions/my:
     get:
       tags: [Subscriptions]
-      summary: Мои абонементы и активный абонемент
+      summary: Мои абонементы, активный абонемент и доступные тарифы
+      description: Возвращает историю абонементов, активный абонемент и тарифы `plans` с ценами, скидками и сроками.
       security:
         - bearerAuth: []
       responses:
@@ -1520,7 +1566,9 @@ paths:
     post:
       tags: [Subscriptions]
       summary: Оформление абонемента (заглушка оплаты)
-      description: MONTHLY — скидка 10 % на 30 дней, YEARLY — скидка 20 % на 365 дней.
+      description: |
+        MONTHLY — 29 BYN, скидка 10 % на 30 дней; YEARLY — 199 BYN, скидка 20 % на 365 дней.
+        Цена, скидка и срок задаются на сервере и фиксируются в абонементе.
       security:
         - bearerAuth: []
       requestBody:

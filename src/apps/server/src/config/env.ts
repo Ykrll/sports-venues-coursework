@@ -23,6 +23,16 @@ function parseOrigins(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function resolveTimeZone(value: string | undefined): string {
+  const candidate = value || 'Europe/Minsk';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: candidate });
+    return candidate;
+  } catch {
+    return 'Europe/Minsk';
+  }
+}
+
 const nodeEnv = process.env.NODE_ENV || 'development';
 
 export const env = {
@@ -38,5 +48,6 @@ export const env = {
   redisUrl: process.env.REDIS_URL || '',
   paymentProvider: process.env.PAYMENT_PROVIDER || 'mock',
   logLevel: process.env.LOG_LEVEL || (nodeEnv === 'test' ? 'silent' : 'info'),
+  venueTimezone: resolveTimeZone(process.env.VENUE_TIMEZONE),
   projectRoot: path.resolve(__dirname, '../../../../..'),
 };

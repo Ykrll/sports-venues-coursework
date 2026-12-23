@@ -11,6 +11,7 @@ import {
   type TestUsers,
 } from '../helpers/fixtures';
 
+const HOUR = 60 * 60 * 1000;
 const app = () => getApp();
 
 let users: TestUsers;
@@ -40,6 +41,15 @@ async function completeBooking(userToken: string, targetVenueId: string, daysAhe
   if (paid.status !== 200) {
     throw new Error(`Не удалось оплатить бронь: ${paid.status}`);
   }
+
+  // Завершать бронь можно только после окончания слота.
+  await prisma.slot.update({
+    where: { id: slot.id },
+    data: {
+      startTime: new Date(Date.now() - 12 * HOUR),
+      endTime: new Date(Date.now() - 11 * HOUR),
+    },
+  });
 
   const completed = await request(app())
     .patch(`/api/bookings/${bookingId}/status`)

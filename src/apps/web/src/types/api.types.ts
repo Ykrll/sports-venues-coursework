@@ -268,6 +268,7 @@ export interface Subscription {
   userId: string;
   type: SubscriptionType;
   discount: number;
+  price: number;
   validFrom: string;
   validUntil: string;
   isActive: boolean;
@@ -280,9 +281,17 @@ export interface Subscription {
   updatedAt: string;
 }
 
+export interface SubscriptionPlan {
+  type: SubscriptionType;
+  discount: number;
+  price: number;
+  days: number;
+}
+
 export interface SubscriptionMyData {
   items: Subscription[];
   active: Subscription | null;
+  plans: SubscriptionPlan[];
 }
 
 export interface ApiErrorPayload {

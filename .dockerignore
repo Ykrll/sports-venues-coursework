@@ -1,59 +1,46 @@
-# Dependencies
-node_modules
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+# Зависимости (в любых каталогах)
+**/node_modules
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+**/pnpm-debug.log*
 
-# Build outputs
-dist
-build
-.next
-.turbo
+# Сборка и кэши
+**/dist
+**/build
+**/.next
+**/.turbo
+**/.cache
 
-# Testing
-coverage
-.nyc_output
-test-results
+# Тесты и покрытие
+**/coverage
+**/.nyc_output
+**/test-results
+**/playwright-report
 
-# Environment
-.env
-.env.local
-.env.*.local
+# Окружение
+**/.env
+**/.env.local
+**/.env.*.local
 
-# IDE
-.vscode
-.idea
-*.swp
-*.swo
-*~
+# IDE и ОС
+**/.vscode
+**/.idea
+**/*.swp
+**/*.swo
+**/*~
+**/.DS_Store
+**/Thumbs.db
 
-# OS
-.DS_Store
-Thumbs.db
-
-# Git
+# Git, CI и инфраструктура
 .git
 .gitignore
-
-# Docker
-Dockerfile
+.github
+k8s
+e2e
+playwright.config.ts
 docker-compose.yml
 .dockerignore
 
-# Docs
-*.md
-!README.md
-
-# Misc
-.cache
-tmp
-temp
-
-# Deployment / CI / E2E (не нужны в образах приложения)
-k8s
-.github
-e2e
-playwright.config.ts
-playwright-report
-test-results
+# Документация (README в образах не нужен)
+**/*.md

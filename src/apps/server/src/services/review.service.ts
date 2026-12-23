@@ -50,29 +50,32 @@ export interface ReviewStats {
   };
 }
 
+function aggregateReviewStats(ratings: number[]): ReviewStats {
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let sum = 0;
+
+  for (const ratingValue of ratings) {
+    const rating = ratingValue as 1 | 2 | 3 | 4 | 5;
+    if (rating >= 1 && rating <= 5) {
+      distribution[rating] += 1;
+    }
+    sum += ratingValue;
+  }
+
+  return {
+    averageRating:
+      ratings.length > 0 ? Math.round((sum / ratings.length) * 100) / 100 : 0,
+    totalReviews: ratings.length,
+    distribution,
+  };
+}
+
 async function calculateReviewStats(where: Prisma.ReviewWhereInput): Promise<ReviewStats> {
   const reviews = await prisma.review.findMany({
     where,
     select: { rating: true },
   });
-
-  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  let sum = 0;
-
-  for (const review of reviews) {
-    const rating = review.rating as 1 | 2 | 3 | 4 | 5;
-    if (rating >= 1 && rating <= 5) {
-      distribution[rating] += 1;
-    }
-    sum += review.rating;
-  }
-
-  return {
-    averageRating:
-      reviews.length > 0 ? Math.round((sum / reviews.length) * 100) / 100 : 0,
-    totalReviews: reviews.length,
-    distribution,
-  };
+  return aggregateReviewStats(reviews.map((review) => review.rating));
 }
 
 export const reviewService = {
@@ -121,22 +124,7 @@ export const reviewService = {
       }),
     ]);
 
-    const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    let sum = 0;
-    for (const item of stats) {
-      const rating = item.rating as 1 | 2 | 3 | 4 | 5;
-      if (rating >= 1 && rating <= 5) {
-        distribution[rating] += 1;
-      }
-      sum += item.rating;
-    }
-
-    const computedStats: ReviewStats = {
-      averageRating:
-        stats.length > 0 ? Math.round((sum / stats.length) * 100) / 100 : 0,
-      totalReviews: stats.length,
-      distribution,
-    };
+    const computedStats = aggregateReviewStats(stats.map((item) => item.rating));
 
     return {
       items: reviews.map(mapReview),

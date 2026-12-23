@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { bookingsApi, reviewsApi, slotsApi, subscriptionsApi, venuesApi } from '../api/services';
 import { Modal } from '../components/Modal';
+import { Pagination } from '../components/Pagination';
 import { Spinner } from '../components/Spinner';
 import { StarRating } from '../components/StarRating';
 import { VenueCover } from '../components/VenueCover';
@@ -22,17 +23,19 @@ import {
   formatDateTime,
   formatPrice,
   formatTime,
+  getDurationHours,
   getNextDays,
 } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { SLOT_STATUS_LABELS, VENUE_TYPE_LABELS } from '../utils/labels';
 
 const DAYS_COUNT = 14;
+const REVIEWS_PAGE_SIZE = 5;
 
 export function VenueDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, user } = useAuth();
 
   const days = useMemo(() => getNextDays(DAYS_COUNT), []);
   const [selectedDate, setSelectedDate] = useState(() => formatDateInput(days[0]));
@@ -40,16 +43,22 @@ export function VenueDetailsPage() {
   const [venue, setVenue] = useState<Venue | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
+  const [slotsError, setSlotsError] = useState('');
   const [venueLoading, setVenueLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [reviewsData, setReviewsData] = useState<ReviewListData | null>(null);
+  const [reviewsPage, setReviewsPage] = useState(1);
   const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewError, setReviewError] = useState('');
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewSuccess, setReviewSuccess] = useState('');
+  const [editingReview, setEditingReview] = useState(false);
+  const [editRating, setEditRating] = useState(5);
+  const [editComment, setEditComment] = useState('');
   const [myCompletedBooking, setMyCompletedBooking] = useState<Booking | null>(null);
   const [myExistingReview, setMyExistingReview] = useState<Review | null>(null);
   const [mySubscription, setMySubscription] = useState<Subscription | null>(null);
@@ -80,6 +89,7 @@ export function VenueDetailsPage() {
       return;
     }
     setSlotsLoading(true);
+    setSlotsError('');
     try {
       const result = await slotsApi.list({
         venueId: id,
@@ -97,8 +107,9 @@ export function VenueDetailsPage() {
         return;
       }
       setSlots(result.items);
-    } catch {
+    } catch (loadError) {
       setSlots([]);
+      setSlotsError(getErrorMessage(loadError, 'Не удалось загрузить расписание'));
     } finally {
       setSlotsLoading(false);
     }
@@ -109,15 +120,22 @@ export function VenueDetailsPage() {
       return;
     }
     setReviewsLoading(true);
+    setReviewsError('');
     try {
-      const result = await reviewsApi.list({ venueId: id, limit: 20, sort: 'newest' });
+      const result = await reviewsApi.list({
+        venueId: id,
+        page: reviewsPage,
+        limit: REVIEWS_PAGE_SIZE,
+        sort: 'newest',
+      });
       setReviewsData(result);
-    } catch {
+    } catch (loadError) {
       setReviewsData(null);
+      setReviewsError(getErrorMessage(loadError, 'Не удалось загрузить отзывы'));
     } finally {
       setReviewsLoading(false);
     }
-  }, [id]);
+  }, [id, reviewsPage]);
 
   const loadUserContext = useCallback(async () => {
     if (!id || !isAuthenticated) {
@@ -129,7 +147,7 @@ export function VenueDetailsPage() {
     try {
       const [bookingsResult, reviewsResult, subscriptionResult] = await Promise.all([
         bookingsApi.list({ limit: 100, sort: 'created_desc' }),
-        reviewsApi.list({ venueId: id, limit: 100 }),
+        reviewsApi.list({ venueId: id, userId: user?.id, limit: 1 }),
         subscriptionsApi.my(),
       ]);
 
@@ -142,7 +160,7 @@ export function VenueDetailsPage() {
     } catch {
       // Контекст пользователя не критичен для просмотра страницы.
     }
-  }, [id, isAuthenticated]);
+  }, [id, isAuthenticated, user?.id]);
 
   useEffect(() => {
     void loadVenue();
@@ -159,6 +177,11 @@ export function VenueDetailsPage() {
   useEffect(() => {
     void loadUserContext();
   }, [loadUserContext]);
+
+  useEffect(() => {
+    setReviewsPage(1);
+    setEditingReview(false);
+  }, [id]);
 
   useRealtime((event) => {
     if (event.event === 'slot_updated' || event.event === 'booking_updated') {
@@ -241,6 +264,7 @@ export function VenueDetailsPage() {
       setReviewComment('');
       setReviewRating(5);
       setReviewSuccess('Спасибо! Ваш отзыв опубликован.');
+      setReviewsPage(1);
       await Promise.all([loadReviews(), loadVenue(), loadUserContext()]);
     } catch (submitError) {
       setReviewError(getErrorMessage(submitError, 'Не удалось отправить отзыв'));
@@ -249,9 +273,60 @@ export function VenueDetailsPage() {
     }
   };
 
+  const startEditReview = () => {
+    if (!myExistingReview) {
+      return;
+    }
+    setEditingReview(true);
+    setEditRating(myExistingReview.rating);
+    setEditComment(myExistingReview.comment ?? '');
+    setReviewError('');
+    setReviewSuccess('');
+  };
+
+  const handleEditReviewSubmit = async () => {
+    if (!myExistingReview) {
+      return;
+    }
+    setReviewSubmitting(true);
+    setReviewError('');
+    setReviewSuccess('');
+    try {
+      await reviewsApi.update(myExistingReview.id, {
+        rating: editRating,
+        comment: editComment.trim() || null,
+      });
+      setEditingReview(false);
+      setReviewSuccess('Отзыв обновлён.');
+      await Promise.all([loadReviews(), loadVenue(), loadUserContext()]);
+    } catch (updateError) {
+      setReviewError(getErrorMessage(updateError, 'Не удалось обновить отзыв'));
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
   const handleDeleteReview = async (reviewId: string) => {
     try {
       await reviewsApi.remove(reviewId);
+      setReviewsPage(1);
+      await Promise.all([loadReviews(), loadVenue(), loadUserContext()]);
+    } catch (deleteError) {
+      setReviewError(getErrorMessage(deleteError, 'Не удалось удалить отзыв'));
+    }
+  };
+
+  const handleDeleteMyReview = async () => {
+    if (!myExistingReview) {
+      return;
+    }
+    setReviewError('');
+    setReviewSuccess('');
+    try {
+      await reviewsApi.remove(myExistingReview.id);
+      setEditingReview(false);
+      setReviewSuccess('Отзыв удалён.');
+      setReviewsPage(1);
       await Promise.all([loadReviews(), loadVenue(), loadUserContext()]);
     } catch (deleteError) {
       setReviewError(getErrorMessage(deleteError, 'Не удалось удалить отзыв'));
@@ -281,12 +356,7 @@ export function VenueDetailsPage() {
   }
 
   const basePrice = selectedSlot
-    ? Math.round(
-        ((new Date(selectedSlot.endTime).getTime() - new Date(selectedSlot.startTime).getTime()) /
-          (60 * 60 * 1000)) *
-          venue.pricePerHour *
-          100
-      ) / 100
+    ? Math.round(getDurationHours(selectedSlot.startTime, selectedSlot.endTime) * venue.pricePerHour * 100) / 100
     : 0;
   const discountPercent = mySubscription?.discount ?? 0;
   const totalPrice = Math.round(basePrice * (1 - discountPercent / 100) * 100) / 100;
@@ -378,6 +448,13 @@ export function VenueDetailsPage() {
 
         {slotsLoading ? (
           <Spinner label="Загружаем слоты…" />
+        ) : slotsError ? (
+          <div className="alert alert--error">
+            {slotsError}
+            <button type="button" className="button button--ghost button--sm" onClick={() => void loadSlots()}>
+              Повторить
+            </button>
+          </div>
         ) : slots.length === 0 ? (
           <div className="empty-state">
             <h3>На этот день расписания пока нет</h3>
@@ -422,7 +499,7 @@ export function VenueDetailsPage() {
         </div>
 
         <div className="reviews-layout">
-          <aside className="reviews-summary">
+          <div className="reviews-summary">
             <div className="reviews-summary__score">
               <strong>{reviewsData?.stats.averageRating ? reviewsData.stats.averageRating.toFixed(1) : '—'}</strong>
               <StarRating value={reviewsData?.stats.averageRating ?? 0} showValue={false} size="md" />
@@ -448,14 +525,82 @@ export function VenueDetailsPage() {
             {isAuthenticated && (
               <div className="review-form-card">
                 <h3>Оставить отзыв</h3>
+                {reviewSuccess && <div className="alert alert--success">{reviewSuccess}</div>}
+                {reviewError && <div className="alert alert--error">{reviewError}</div>}
                 {myExistingReview ? (
-                  <p className="muted">
-                    Вы уже оставили отзыв об этой площадке. Изменить или удалить его можно ниже.
-                  </p>
+                  editingReview ? (
+                    <>
+                      <div className="rating-input" role="radiogroup" aria-label="Оценка">
+                        {[1, 2, 3, 4, 5].map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            aria-checked={editRating === value}
+                            className={`rating-input__star ${value <= editRating ? 'rating-input__star--active' : ''}`}
+                            onClick={() => setEditRating(value)}
+                          >
+                            ★
+                          </button>
+                        ))}
+                        <span className="rating-input__value">{editRating} / 5</span>
+                      </div>
+                      <label className="field">
+                        <span className="field__label">Комментарий</span>
+                        <textarea
+                          className="input textarea"
+                          rows={3}
+                          maxLength={2000}
+                          placeholder="Расскажите о покрытии, освещении, раздевалках…"
+                          value={editComment}
+                          onChange={(event) => setEditComment(event.target.value)}
+                        />
+                      </label>
+                      <div className="form-actions">
+                        <button
+                          type="button"
+                          className="button button--primary"
+                          disabled={reviewSubmitting}
+                          onClick={() => void handleEditReviewSubmit()}
+                        >
+                          {reviewSubmitting ? 'Сохранение…' : 'Сохранить отзыв'}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button--ghost"
+                          disabled={reviewSubmitting}
+                          onClick={() => setEditingReview(false)}
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="muted">
+                        Вы уже оставили отзыв об этой площадке (оценка {myExistingReview.rating} / 5).
+                        Изменить или удалить его можно ниже.
+                      </p>
+                      <div className="form-actions">
+                        <button
+                          type="button"
+                          className="button button--soft button--sm"
+                          onClick={startEditReview}
+                        >
+                          Изменить
+                        </button>
+                        <button
+                          type="button"
+                          className="button button--danger-outline button--sm"
+                          onClick={() => void handleDeleteMyReview()}
+                        >
+                          Удалить
+                        </button>
+                      </div>
+                    </>
+                  )
                 ) : canReview ? (
                   <>
-                    {reviewSuccess && <div className="alert alert--success">{reviewSuccess}</div>}
-                    {reviewError && <div className="alert alert--error">{reviewError}</div>}
                     <div className="rating-input" role="radiogroup" aria-label="Оценка">
                       {[1, 2, 3, 4, 5].map((value) => (
                         <button
@@ -499,41 +644,59 @@ export function VenueDetailsPage() {
                 )}
               </div>
             )}
-          </aside>
+          </div>
 
           <div className="reviews-list">
             {reviewsLoading ? (
               <Spinner label="Загружаем отзывы…" />
+            ) : reviewsError ? (
+              <div className="alert alert--error">
+                {reviewsError}
+                <button type="button" className="button button--ghost button--sm" onClick={() => void loadReviews()}>
+                  Повторить
+                </button>
+              </div>
             ) : !reviewsData || reviewsData.items.length === 0 ? (
               <div className="empty-state">
                 <h3>Отзывов пока нет</h3>
                 <p>Станьте первым, кто поделится впечатлением об этой площадке.</p>
               </div>
             ) : (
-              reviewsData.items.map((review) => (
-                <article key={review.id} className="review-card">
-                  <div className="review-card__header">
-                    <div className="review-card__author">
-                      <span className="avatar avatar--sm">{review.user.name.slice(0, 1).toUpperCase()}</span>
-                      <div>
-                        <strong>{review.user.name}</strong>
-                        <span>{formatDateTime(review.createdAt)}</span>
+              <>
+                {reviewsData.items.map((review) => (
+                  <article key={review.id} className="review-card">
+                    <div className="review-card__header">
+                      <div className="review-card__author">
+                        <span className="avatar avatar--sm">{review.user.name.slice(0, 1).toUpperCase()}</span>
+                        <div>
+                          <strong>{review.user.name}</strong>
+                          <span>{formatDateTime(review.createdAt)}</span>
+                        </div>
                       </div>
+                      <StarRating value={review.rating} size="sm" showValue={false} />
                     </div>
-                    <StarRating value={review.rating} size="sm" showValue={false} />
-                  </div>
-                  {review.comment && <p className="review-card__comment">{review.comment}</p>}
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      className="button button--ghost button--sm"
-                      onClick={() => void handleDeleteReview(review.id)}
-                    >
-                      Удалить отзыв
-                    </button>
-                  )}
-                </article>
-              ))
+                    {review.comment && <p className="review-card__comment">{review.comment}</p>}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="button button--ghost button--sm"
+                        onClick={() => void handleDeleteReview(review.id)}
+                      >
+                        Удалить отзыв
+                      </button>
+                    )}
+                  </article>
+                ))}
+                {reviewsData.pagination.totalPages > 1 && (
+                  <Pagination
+                    page={reviewsData.pagination.page}
+                    totalPages={reviewsData.pagination.totalPages}
+                    total={reviewsData.pagination.total}
+                    limit={reviewsData.pagination.limit}
+                    onChange={setReviewsPage}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>

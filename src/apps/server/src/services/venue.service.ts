@@ -52,33 +52,6 @@ const CACHE_PREFIX = 'venues:';
 const LIST_TTL_SECONDS = 60;
 const DETAIL_TTL_SECONDS = 120;
 
-function sortVenues(venues: VenueDto[], sort: ListVenuesQuery['sort']): VenueDto[] {
-  const sorted = [...venues];
-  switch (sort) {
-    case 'price_asc':
-      sorted.sort((a, b) => a.pricePerHour - b.pricePerHour);
-      break;
-    case 'price_desc':
-      sorted.sort((a, b) => b.pricePerHour - a.pricePerHour);
-      break;
-    case 'name_asc':
-      sorted.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-      break;
-    case 'newest':
-      sorted.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-      break;
-    case 'rating_desc':
-    default:
-      sorted.sort(
-        (a, b) =>
-          b.averageRating - a.averageRating ||
-          b.reviewCount - a.reviewCount ||
-          a.name.localeCompare(b.name, 'ru')
-      );
-  }
-  return sorted;
-}
-
 export const venueService = {
   async list(query: ListVenuesQuery): Promise<PaginatedData<VenueDto>> {
     const isPublicQuery = !query.includeInactive;
@@ -112,15 +85,88 @@ export const venueService = {
         : {}),
     };
 
-    const venues = await prisma.venue.findMany({
-      where,
-      include: venueInclude,
-    });
+    const offset = (query.page - 1) * query.limit;
+    let total: number;
+    let items: VenueDto[];
 
-    const mapped = sortVenues(venues.map(mapVenue), query.sort);
-    const total = mapped.length;
-    const start = (query.page - 1) * query.limit;
-    const items = mapped.slice(start, start + query.limit);
+    if (query.sort === 'rating_desc') {
+      const conditions: Prisma.Sql[] = [];
+      if (!query.includeInactive) {
+        conditions.push(Prisma.sql`v."isActive" = true`);
+      }
+      if (query.type) {
+        conditions.push(Prisma.sql`v."type" = ${query.type}::"VenueType"`);
+      }
+      if (query.search) {
+        const escaped = query.search.replace(/[\\%_]/g, '\\$&');
+        const pattern = `%${escaped}%`;
+        conditions.push(
+          Prisma.sql`(v."name" ILIKE ${pattern} OR v."address" ILIKE ${pattern})`
+        );
+      }
+      if (query.minPrice !== undefined) {
+        conditions.push(Prisma.sql`v."pricePerHour" >= ${query.minPrice}`);
+      }
+      if (query.maxPrice !== undefined) {
+        conditions.push(Prisma.sql`v."pricePerHour" <= ${query.maxPrice}`);
+      }
+      const whereSql =
+        conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty;
+
+      const [count, rows] = await prisma.$transaction([
+        prisma.venue.count({ where }),
+        prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          SELECT v."id"
+          FROM "venues" v
+          LEFT JOIN (
+            SELECT "venueId", AVG("rating")::double precision AS avg_rating, COUNT(*)::int AS review_count
+            FROM "reviews"
+            GROUP BY "venueId"
+          ) r ON r."venueId" = v."id"
+          ${whereSql}
+          ORDER BY COALESCE(r.avg_rating, 0) DESC, COALESCE(r.review_count, 0) DESC, v."name" ASC
+          LIMIT ${query.limit} OFFSET ${offset}
+        `),
+      ]);
+      total = count;
+
+      const ids = rows.map((row) => row.id);
+      if (ids.length === 0) {
+        items = [];
+      } else {
+        const venues = await prisma.venue.findMany({
+          where: { id: { in: ids } },
+          include: venueInclude,
+        });
+        const byId = new Map(venues.map((venue) => [venue.id, venue]));
+        items = ids
+          .map((id) => byId.get(id))
+          .filter((venue): venue is VenueWithReviews => Boolean(venue))
+          .map(mapVenue);
+      }
+    } else {
+      const orderBy: Prisma.VenueOrderByWithRelationInput[] =
+        query.sort === 'price_asc'
+          ? [{ pricePerHour: 'asc' }, { name: 'asc' }]
+          : query.sort === 'price_desc'
+            ? [{ pricePerHour: 'desc' }, { name: 'asc' }]
+            : query.sort === 'name_asc'
+              ? [{ name: 'asc' }]
+              : [{ createdAt: 'desc' }];
+
+      const [count, venues] = await prisma.$transaction([
+        prisma.venue.count({ where }),
+        prisma.venue.findMany({
+          where,
+          include: venueInclude,
+          orderBy,
+          skip: offset,
+          take: query.limit,
+        }),
+      ]);
+      total = count;
+      items = venues.map(mapVenue);
+    }
 
     const result: PaginatedData<VenueDto> = {
       items,

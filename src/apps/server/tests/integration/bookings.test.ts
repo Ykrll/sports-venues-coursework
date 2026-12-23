@@ -11,8 +11,10 @@ import {
   setupFixtures,
   type TestUsers,
 } from '../helpers/fixtures';
+import { getVenueNow } from '../../src/utils/dates';
 
 const HOUR = 60 * 60 * 1000;
+const venueNowPlus = (hours: number) => new Date(getVenueNow().getTime() + hours * HOUR);
 const app = () => getApp();
 
 let users: TestUsers;
@@ -135,8 +137,21 @@ describe('POST /api/bookings', () => {
     expect(longNotes.status).toBe(400);
     expect(longNotes.body.error.code).toBe('VALIDATION_ERROR');
 
+    const nullByte = await bookSlot(users.user.token, slot.id, 'Комментарий\u0000');
+    expect(nullByte.status).toBe(400);
+    expect(nullByte.body.error.code).toBe('VALIDATION_ERROR');
+
     const stored = await prisma.booking.count();
     expect(stored).toBe(0);
+  });
+
+  it('отклоняет бронирование слота скрытой площадки', async () => {
+    const hiddenVenue = await createVenue({ name: 'Скрытая площадка', isActive: false });
+    const slot = await createSlot(hiddenVenue.id, new Date(Date.now() + 48 * HOUR));
+
+    const response = await bookSlot(users.user.token, slot.id);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VENUE_INACTIVE');
   });
 
   it('при конкурентных запросах бронирует слот только один раз', async () => {
@@ -236,7 +251,7 @@ describe('Отмена бронирования и возвраты', () => {
   it('возвращает 100 % при отмене более чем за 24 часа и освобождает слот', async () => {
     const { slot, booking } = await createPaidBooking(
       users.user.token,
-      new Date(Date.now() + 48 * HOUR)
+      venueNowPlus(48)
     );
 
     const response = await request(app())
@@ -268,7 +283,7 @@ describe('Отмена бронирования и возвраты', () => {
   });
 
   it('возвращает 50 % при отмене за 12–24 часа до начала', async () => {
-    const { booking } = await createPaidBooking(users.user.token, new Date(Date.now() + 18 * HOUR));
+    const { booking } = await createPaidBooking(users.user.token, venueNowPlus(18));
 
     const response = await request(app())
       .post(`/api/bookings/${booking.id}/cancel`)
@@ -286,10 +301,7 @@ describe('Отмена бронирования и возвраты', () => {
   });
 
   it('не возвращает деньги при отмене менее чем за 12 часов', async () => {
-    const { slot, booking } = await createPaidBooking(
-      users.user.token,
-      new Date(Date.now() + 5 * HOUR)
-    );
+    const { slot, booking } = await createPaidBooking(users.user.token, venueNowPlus(5));
 
     const response = await request(app())
       .post(`/api/bookings/${booking.id}/cancel`)
@@ -326,13 +338,21 @@ describe('Отмена бронирования и возвраты', () => {
   });
 
   it('запрещает отменять чужую, завершённую и уже начавшуюся бронь', async () => {
-    const { booking } = await createPaidBooking(users.user.token, new Date(Date.now() + 48 * HOUR));
+    const { slot, booking } = await createPaidBooking(users.user.token, venueNowPlus(48));
 
     const foreign = await request(app())
       .post(`/api/bookings/${booking.id}/cancel`)
       .set(authHeader(users.user2.token))
       .send({});
     expect(foreign.status).toBe(403);
+
+    await prisma.slot.update({
+      where: { id: slot.id },
+      data: {
+        startTime: new Date(Date.now() - 12 * HOUR),
+        endTime: new Date(Date.now() - 11 * HOUR),
+      },
+    });
 
     const completed = await request(app())
       .patch(`/api/bookings/${booking.id}/status`)
@@ -374,8 +394,8 @@ describe('Отмена бронирования и возвраты', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('администратор может отменить чужую бронь с возвратом', async () => {
-    const { booking } = await createPaidBooking(users.user.token, new Date(Date.now() + 48 * HOUR));
+  it('администратор может отменить чужую бронь с возвратом 100 % даже менее чем за 12 часов', async () => {
+    const { booking } = await createPaidBooking(users.user.token, venueNowPlus(5));
 
     const response = await request(app())
       .patch(`/api/bookings/${booking.id}/status`)
@@ -394,7 +414,7 @@ describe('Отмена бронирования и возвраты', () => {
 });
 
 describe('Смена статуса брони администратором', () => {
-  it('завершает только подтверждённую бронь и проверяет права', async () => {
+  it('завершает только подтверждённую бронь после окончания слота и проверяет права', async () => {
     const slot = await createSlot(venueId, new Date(Date.now() + 48 * HOUR));
     const created = await bookSlot(users.user.token, slot.id);
     const bookingId = created.body.data.id as string;
@@ -423,6 +443,21 @@ describe('Смена статуса брони администратором', 
       .post(`/api/bookings/${bookingId}/pay`)
       .set(authHeader(users.user.token))
       .send({});
+
+    const notFinished = await request(app())
+      .patch(`/api/bookings/${bookingId}/status`)
+      .set(authHeader(users.admin.token))
+      .send({ status: 'COMPLETED' });
+    expect(notFinished.status).toBe(409);
+    expect(notFinished.body.error.code).toBe('SLOT_NOT_FINISHED');
+
+    await prisma.slot.update({
+      where: { id: slot.id },
+      data: {
+        startTime: new Date(Date.now() - 12 * HOUR),
+        endTime: new Date(Date.now() - 11 * HOUR),
+      },
+    });
 
     const completed = await request(app())
       .patch(`/api/bookings/${bookingId}/status`)

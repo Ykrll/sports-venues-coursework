@@ -16,6 +16,10 @@ test.describe('Абонементы', () => {
     const yearlyPlan = page.locator('.plan-card', { hasText: 'Годовой абонемент' });
 
     await monthlyPlan.getByRole('button', { name: 'Оформить абонемент' }).click();
+    const payModal = page.locator('.modal');
+    await expect(payModal.getByRole('heading', { name: 'Оплата абонемента' })).toBeVisible();
+    await expect(payModal).toContainText('29 BYN');
+    await payModal.getByRole('button', { name: /^Оплатить/ }).click();
     await expect(page.locator('.alert--success')).toContainText('Скидка 10 %');
     await expect(activeCard).toContainText('Месячный · скидка 10 %');
     await expect(monthlyPlan.getByRole('button', { name: 'Активен' })).toBeDisabled();
@@ -26,6 +30,9 @@ test.describe('Абонементы', () => {
     await expect(history.locator('tbody tr').first()).toContainText('Активен');
 
     await yearlyPlan.getByRole('button', { name: 'Переоформить' }).click();
+    await expect(payModal.getByRole('heading', { name: 'Оплата абонемента' })).toBeVisible();
+    await expect(payModal).toContainText('199 BYN');
+    await payModal.getByRole('button', { name: /^Оплатить/ }).click();
     await expect(page.locator('.alert--success')).toContainText('Скидка 20 %');
     await expect(activeCard).toContainText('Годовой · скидка 20 %');
     await expect(yearlyPlan.getByRole('button', { name: 'Активен' })).toBeDisabled();

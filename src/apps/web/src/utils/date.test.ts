@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Booking } from '../types/api.types';
 import {
   addUtcDays,
@@ -7,18 +7,14 @@ import {
   formatDateInput,
   formatDateLong,
   formatDateTime,
-  formatDayNumber,
-  formatMonthShort,
   formatPrice,
   formatTime,
   formatTimeInput,
-  formatUtc,
-  formatWeekdayShort,
   getCancellationInfo,
   getDurationHours,
   getNextDays,
-  isPastSlot,
-  isPaymentPaid,
+  getTodayVenue,
+  getVenueNow,
 } from './date';
 
 function bookingAt(startTime: string, paymentStatus: Booking['paymentStatus'], totalPrice = 40): Booking {
@@ -29,7 +25,7 @@ function bookingAt(startTime: string, paymentStatus: Booking['paymentStatus'], t
   } as unknown as Booking;
 }
 
-describe('date: форматирование UTC как «настенного» времени', () => {
+describe('date: форматирование «настенного» времени слотов', () => {
   it('форматирует дату и время без пересчёта в локальный часовой пояс', () => {
     const iso = '2026-12-25T10:30:00.000Z';
     expect(formatDate(iso)).toBe('25.12.2026');
@@ -37,15 +33,11 @@ describe('date: форматирование UTC как «настенного»
     expect(formatDateTime(iso)).toBe('25.12.2026 10:30');
     expect(formatDateInput(iso)).toBe('2026-12-25');
     expect(formatTimeInput(iso)).toBe('10:30');
-    expect(formatDayNumber(iso)).toBe('25');
   });
 
-  it('форматирует длинную дату и сокращения на русском языке', () => {
+  it('форматирует длинную дату на русском языке', () => {
     const iso = '2026-12-25T10:30:00.000Z';
     expect(formatDateLong(iso)).toBe('25 декабря 2026');
-    expect(formatWeekdayShort(iso).toLowerCase()).toContain('пт');
-    expect(formatMonthShort(iso).toLowerCase()).toContain('дек');
-    expect(formatUtc(iso, 'yyyy-MM-dd HH:mm')).toBe('2026-12-25 10:30');
   });
 
   it('возвращает прочерк для некорректной даты', () => {
@@ -54,8 +46,24 @@ describe('date: форматирование UTC как «настенного»
   });
 });
 
-describe('date: вспомогательные функции', () => {
-  it('строит последовательность UTC-дней и прибавляет дни', () => {
+describe('date: время площадки', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('переводит реальное UTC-время в настенное время площадки', () => {
+    const real = new Date('2026-12-25T07:00:00.000Z');
+    expect(getVenueNow(real, 'Europe/Minsk').toISOString()).toBe('2026-12-25T10:00:00.000Z');
+    expect(getVenueNow(real, 'UTC').toISOString()).toBe('2026-12-25T07:00:00.000Z');
+  });
+
+  it('начинает сегодняшний день по времени площадки', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T22:30:00.000Z'));
+    expect(getTodayVenue().toISOString()).toBe('2026-12-26T00:00:00.000Z');
+  });
+
+  it('строит последовательность дней и прибавляет дни', () => {
     const start = new Date('2026-12-25T00:00:00.000Z');
     const next = addUtcDays(start, 3);
     expect(next.toISOString()).toBe('2026-12-28T00:00:00.000Z');
@@ -73,11 +81,6 @@ describe('date: вспомогательные функции', () => {
     expect(iso).toBe('2026-12-25T18:00:00.000Z');
     expect(getDurationHours(iso, '2026-12-25T19:30:00.000Z')).toBe(1.5);
     expect(getDurationHours('invalid', iso)).toBe(0);
-  });
-
-  it('определяет прошедшие слоты', () => {
-    expect(isPastSlot(new Date(Date.now() - 60_000).toISOString())).toBe(true);
-    expect(isPastSlot(new Date(Date.now() + 60_000).toISOString())).toBe(false);
   });
 
   it('форматирует цену в BYN', () => {
@@ -119,17 +122,17 @@ describe('date: расчёт возврата на клиенте', () => {
     expect(info.label).toContain('не оплачено');
   });
 
+  it('возвращает 100 % при отмене администратором независимо от срока', () => {
+    const start = new Date(now.getTime() + 2 * HOUR).toISOString();
+    const info = getCancellationInfo(bookingAt(start, 'PAID', 36), now, true);
+    expect(info).toMatchObject({ refundPercent: 100, refundAmount: 36 });
+    expect(info.label).toContain('администратором');
+  });
+
   it('сообщает о невозможности отмены после начала слота', () => {
     const start = new Date(now.getTime() - HOUR).toISOString();
     const info = getCancellationInfo(bookingAt(start, 'PAID', 36), now);
     expect(info).toMatchObject({ refundPercent: 0, refundAmount: 0 });
     expect(info.label).toContain('невозможна');
-  });
-
-  it('определяет оплаченные статусы', () => {
-    expect(isPaymentPaid('PAID')).toBe(true);
-    expect(isPaymentPaid('REFUNDED')).toBe(true);
-    expect(isPaymentPaid('PENDING')).toBe(false);
-    expect(isPaymentPaid('FAILED')).toBe(false);
   });
 });

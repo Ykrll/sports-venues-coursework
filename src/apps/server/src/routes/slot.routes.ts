@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { slotController } from '../controllers/slot.controller';
-import { authenticate } from '../middleware/auth';
+import { authenticate, optionalAuthenticate } from '../middleware/auth';
 import { requireRole } from '../middleware/roles';
 import { asyncHandler } from '../middleware/asyncHandler';
 import { validate } from '../middleware/validate';
@@ -16,6 +16,7 @@ const router = Router();
 
 router.get(
   '/',
+  optionalAuthenticate,
   validate(listSlotsQuerySchema, 'query'),
   asyncHandler(slotController.list)
 );

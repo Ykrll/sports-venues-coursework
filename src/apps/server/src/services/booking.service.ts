@@ -12,7 +12,7 @@ import {
   calculateRefundAmount,
   calculateRefundPercent,
 } from '../utils/pricing';
-import { parseDateOnlyEndExclusive, parseDateOnlyStart } from '../utils/dates';
+import { getVenueNow, parseDateOnlyEndExclusive, parseDateOnlyStart } from '../utils/dates';
 import { slotVenueSelect } from './slot.service';
 import type {
   cancelBookingSchema,
@@ -154,8 +154,12 @@ export const bookingService = {
           throw notFound('Слот не найден');
         }
 
+        if (!slot.venue.isActive) {
+          throw badRequest('Площадка скрыта и недоступна для бронирования', 'VENUE_INACTIVE');
+        }
+
         const now = new Date();
-        if (slot.startTime.getTime() <= now.getTime()) {
+        if (slot.startTime.getTime() <= getVenueNow().getTime()) {
           throw badRequest('Слот уже начался или завершился', 'SLOT_IN_PAST');
         }
 
@@ -312,7 +316,7 @@ export const bookingService = {
         throw conflict('Нельзя отменить завершённое бронирование', 'BOOKING_COMPLETED');
       }
 
-      const now = new Date();
+      const now = getVenueNow();
       if (booking.slot.startTime.getTime() <= now.getTime()) {
         throw badRequest(
           'Нельзя отменить бронирование после начала слота',
@@ -320,7 +324,8 @@ export const bookingService = {
         );
       }
 
-      const refundPercent = calculateRefundPercent(booking.slot.startTime, now);
+      const forceFullRefund = isAdminAction || actor.role === 'ADMIN';
+      const refundPercent = calculateRefundPercent(booking.slot.startTime, now, forceFullRefund);
       const isPaid = booking.paymentStatus === 'PAID';
       const refundAmount = isPaid
         ? calculateRefundAmount(booking.totalPrice, refundPercent)
@@ -397,6 +402,13 @@ export const bookingService = {
       throw conflict(
         'Завершить можно только подтверждённое бронирование',
         'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    if (booking.slot.endTime.getTime() > getVenueNow().getTime()) {
+      throw conflict(
+        'Завершить бронирование можно только после окончания слота',
+        'SLOT_NOT_FINISHED'
       );
     }
 

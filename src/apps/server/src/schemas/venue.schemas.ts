@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  NO_NULL_BYTE_MESSAGE,
+  noNullByte,
   optionalBooleanQuery,
   optionalNumberQuery,
   paginationQuerySchema,
@@ -25,7 +27,12 @@ const optionalImageUrl = z.preprocess(
 
 const optionalDescription = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-  z.string().trim().max(2000, 'Описание не должно превышать 2000 символов').optional()
+  z
+    .string()
+    .trim()
+    .max(2000, 'Описание не должно превышать 2000 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
+    .optional()
 );
 
 export const createVenueSchema = z.object({
@@ -33,13 +40,15 @@ export const createVenueSchema = z.object({
     .string({ required_error: 'Укажите название площадки' })
     .trim()
     .min(2, 'Название должно содержать минимум 2 символа')
-    .max(120, 'Название не должно превышать 120 символов'),
+    .max(120, 'Название не должно превышать 120 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE),
   type: venueTypeSchema,
   address: z
     .string({ required_error: 'Укажите адрес' })
     .trim()
     .min(3, 'Адрес должен содержать минимум 3 символа')
-    .max(200, 'Адрес не должен превышать 200 символов'),
+    .max(200, 'Адрес не должен превышать 200 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE),
   description: optionalDescription,
   pricePerHour: z
     .number({ required_error: 'Укажите цену за час', invalid_type_error: 'Цена должна быть числом' })
@@ -47,7 +56,7 @@ export const createVenueSchema = z.object({
     .max(100000, 'Слишком большая цена'),
   imageUrl: optionalImageUrl,
   amenities: z
-    .array(z.string().trim().min(1).max(50))
+    .array(z.string().trim().min(1).max(50).refine(noNullByte, NO_NULL_BYTE_MESSAGE))
     .max(30, 'Слишком много удобств')
     .optional()
     .default([]),
@@ -68,9 +77,17 @@ export const updateVenueSchema = z
       .trim()
       .min(3, 'Адрес должен содержать минимум 3 символа')
       .max(200, 'Адрес не должен превышать 200 символов')
+      .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
       .optional(),
     description: z
-      .union([z.string().trim().max(2000, 'Описание не должно превышать 2000 символов'), z.null()])
+      .union([
+        z
+          .string()
+          .trim()
+          .max(2000, 'Описание не должно превышать 2000 символов')
+          .refine(noNullByte, NO_NULL_BYTE_MESSAGE),
+        z.null(),
+      ])
       .optional(),
     pricePerHour: z
       .number({ invalid_type_error: 'Цена должна быть числом' })
@@ -91,7 +108,7 @@ export const updateVenueSchema = z
       ])
       .optional(),
     amenities: z
-      .array(z.string().trim().min(1).max(50))
+      .array(z.string().trim().min(1).max(50).refine(noNullByte, NO_NULL_BYTE_MESSAGE))
       .max(30, 'Слишком много удобств')
       .optional(),
     isActive: z.boolean().optional(),
@@ -102,7 +119,12 @@ export const updateVenueSchema = z
 
 export const listVenuesQuerySchema = paginationQuerySchema
   .extend({
-    search: z.string().trim().max(100, 'Поисковая строка слишком длинная').optional(),
+    search: z
+      .string()
+      .trim()
+      .max(100, 'Поисковая строка слишком длинная')
+      .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
+      .optional(),
     type: venueTypeSchema.optional(),
     minPrice: optionalNumberQuery,
     maxPrice: optionalNumberQuery,

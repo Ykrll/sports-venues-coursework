@@ -32,7 +32,14 @@ describe('Абонементы пользователя', () => {
       .get('/api/subscriptions/my')
       .set(authHeader(users.user.token));
     expect(my.status).toBe(200);
-    expect(my.body.data).toEqual({ items: [], active: null });
+    expect(my.body.data).toEqual({
+      items: [],
+      active: null,
+      plans: [
+        { type: 'MONTHLY', discount: 10, price: 29, days: 30 },
+        { type: 'YEARLY', discount: 20, price: 199, days: 365 },
+      ],
+    });
   });
 
   it('оформляет месячный абонемент со скидкой 10 % на 30 дней', async () => {
@@ -47,6 +54,7 @@ describe('Абонементы пользователя', () => {
       userId: users.user.id,
       type: 'MONTHLY',
       discount: 10,
+      price: 29,
       isActive: true,
       user: { id: users.user.id, email: users.user.email },
     });
@@ -62,6 +70,8 @@ describe('Абонементы пользователя', () => {
     expect(my.body.data.items).toHaveLength(1);
     expect(my.body.data.active.id).toBe(created.body.data.id);
     expect(my.body.data.active.discount).toBe(10);
+    expect(my.body.data.active.price).toBe(29);
+    expect(my.body.data.plans).toHaveLength(2);
   });
 
   it('годовой абонемент даёт 20 % и заменяет предыдущий активный абонемент', async () => {
@@ -76,7 +86,12 @@ describe('Абонементы пользователя', () => {
       .set(authHeader(users.user.token))
       .send({ type: 'YEARLY' });
     expect(yearly.status).toBe(201);
-    expect(yearly.body.data).toMatchObject({ type: 'YEARLY', discount: 20, isActive: true });
+    expect(yearly.body.data).toMatchObject({
+      type: 'YEARLY',
+      discount: 20,
+      price: 199,
+      isActive: true,
+    });
 
     const validFrom = new Date(yearly.body.data.validFrom).getTime();
     const validUntil = new Date(yearly.body.data.validUntil).getTime();

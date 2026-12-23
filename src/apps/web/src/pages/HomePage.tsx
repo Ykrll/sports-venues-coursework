@@ -42,9 +42,19 @@ export function HomePage() {
   const [appliedSearch, setAppliedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paginated<Venue> | null>(null);
+  const [totalVenues, setTotalVenues] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const requestIdRef = useRef(0);
+
+  const loadTotalVenues = useCallback(async () => {
+    try {
+      const result = await venuesApi.list({ limit: 1 });
+      setTotalVenues(result.pagination.total);
+    } catch {
+      // Счётчик в hero не критичен для каталога.
+    }
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -88,9 +98,14 @@ export function HomePage() {
     void loadVenues();
   }, [loadVenues]);
 
+  useEffect(() => {
+    void loadTotalVenues();
+  }, [loadTotalVenues]);
+
   useRealtime((event) => {
     if (event.event === 'venue_updated' || event.event === 'review_updated') {
       void loadVenues();
+      void loadTotalVenues();
     }
   });
 
@@ -142,7 +157,7 @@ export function HomePage() {
           </div>
           <div className="hero__stats">
             <div className="hero-stat">
-              <strong>5</strong>
+              <strong>{totalVenues ?? '—'}</strong>
               <span>площадок в каталоге</span>
             </div>
             <div className="hero-stat">

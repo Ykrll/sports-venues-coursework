@@ -133,7 +133,7 @@ export function ProfilePage() {
       </div>
 
       <div className="profile-layout">
-        <aside className="profile-summary card">
+        <div className="profile-summary card">
           <div className="profile-summary__avatar">{user.name.slice(0, 1).toUpperCase()}</div>
           <h2>{user.name}</h2>
           <span className="badge badge--teal">{ROLE_LABELS[user.role]}</span>
@@ -162,12 +162,13 @@ export function ProfilePage() {
                   Активен до {formatDate(subscription.validUntil)}
                 </p>
                 <p className="muted small">Скидка на бронирования: {subscription.discount} %</p>
+                <p className="muted small">Стоимость абонемента: {formatPrice(subscription.price)}</p>
               </>
             ) : (
               <p className="muted small">Активного абонемента нет. Оформите абонемент и получите скидку до 20 %.</p>
             )}
           </div>
-        </aside>
+        </div>
 
         <div className="profile-forms">
           <section className="card">
@@ -267,19 +268,6 @@ export function ProfilePage() {
             </form>
           </section>
 
-          {subscription && (
-            <section className="card card--soft">
-              <h2>Текущий абонемент</h2>
-              <p>
-                Скидка <strong>{subscription.discount} %</strong> действует до{' '}
-                <strong>{formatDate(subscription.validUntil)}</strong>.
-              </p>
-              <p className="muted small">
-                Стоимость годового абонемента — {formatPrice(199)}. Скидка применяется автоматически
-                при создании бронирования.
-              </p>
-            </section>
-          )}
         </div>
       </div>
     </div>

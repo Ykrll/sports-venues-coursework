@@ -1,16 +1,29 @@
-/**
- * Слоты хранятся в UTC и трактуются как «настенное» время:
- * дата 2026-12-25 и время 10:00 превращаются в 2026-12-25T10:00:00.000Z.
- * Клиент отображает это же время без пересчёта в локальный часовой пояс.
- */
-export function combineDateAndTimeUtc(date: string, time: string): Date {
-  const [year, month, day] = date.split('-').map(Number);
-  const [hours, minutes] = time.split(':').map(Number);
-  return new Date(Date.UTC(year, month - 1, day, hours, minutes, 0, 0));
-}
+import { env } from '../config/env';
 
-export function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+/**
+ * Слоты хранятся как «настенное» время площадки в UTC-полях (10:00 в Минске = 10:00Z).
+ * Функция возвращает текущее «настенное» время площадки в таком же представлении.
+ */
+export function getVenueNow(timeZone: string = env.venueTimezone, now: Date = new Date()): Date {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const values: Record<string, number> = {};
+  for (const part of formatter.formatToParts(now)) {
+    if (part.type !== 'literal') {
+      values[part.type] = Number(part.value);
+    }
+  }
+  return new Date(
+    Date.UTC(values.year, values.month - 1, values.day, values.hour, values.minute, values.second)
+  );
 }
 
 export function parseDateOnlyStart(date: string): Date {
@@ -20,8 +33,4 @@ export function parseDateOnlyStart(date: string): Date {
 export function parseDateOnlyEndExclusive(date: string): Date {
   const start = parseDateOnlyStart(date);
   return new Date(start.getTime() + 24 * 60 * 60 * 1000);
-}
-
-export function formatDateOnlyUtc(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }

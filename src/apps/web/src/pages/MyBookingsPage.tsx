@@ -12,6 +12,7 @@ import {
   formatPrice,
   formatTime,
   getCancellationInfo,
+  getVenueNow,
 } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { BOOKING_STATUS_LABELS, PAYMENT_STATUS_LABELS, VENUE_TYPE_LABELS } from '../utils/labels';
@@ -181,7 +182,7 @@ export function MyBookingsPage() {
               const canPay = booking.status === 'PENDING';
               const canCancel =
                 (booking.status === 'PENDING' || booking.status === 'CONFIRMED') &&
-                new Date(booking.slot.startTime).getTime() > Date.now();
+                new Date(booking.slot.startTime).getTime() > getVenueNow().getTime();
               const canReview = booking.status === 'COMPLETED';
 
               return (

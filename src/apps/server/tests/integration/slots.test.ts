@@ -54,6 +54,34 @@ describe('GET /api/slots', () => {
     const response = await request(app()).get('/api/slots?dateFrom=2026-12-31&dateTo=2026-12-01');
     expect(response.status).toBe(400);
   });
+
+  it('скрывает прошедшие слоты и слоты скрытых площадок от гостей, но показывает администратору', async () => {
+    const past = await createSlot(venueId, new Date(Date.now() - 12 * 3600 * 1000));
+    const hiddenVenue = await createVenue({ name: 'Скрытая площадка для слотов', isActive: false });
+    const hiddenSlot = await createSlot(hiddenVenue.id, futureDate(9, 10));
+
+    const guestPast = await request(app()).get(
+      `/api/slots?venueId=${venueId}&dateFrom=${dateOnly(past.startTime)}&dateTo=${dateOnly(past.startTime)}`
+    );
+    expect(guestPast.status).toBe(200);
+    expect(guestPast.body.data.items.some((item: any) => item.id === past.id)).toBe(false);
+
+    const adminPast = await request(app())
+      .get(`/api/slots?venueId=${venueId}&dateFrom=${dateOnly(past.startTime)}&dateTo=${dateOnly(past.startTime)}`)
+      .set(authHeader(users.admin.token));
+    expect(adminPast.status).toBe(200);
+    expect(adminPast.body.data.items.some((item: any) => item.id === past.id)).toBe(true);
+
+    const guestHidden = await request(app()).get(`/api/slots?venueId=${hiddenVenue.id}`);
+    expect(guestHidden.status).toBe(200);
+    expect(guestHidden.body.data.pagination.total).toBe(0);
+
+    const adminHidden = await request(app())
+      .get(`/api/slots?venueId=${hiddenVenue.id}`)
+      .set(authHeader(users.admin.token));
+    expect(adminHidden.status).toBe(200);
+    expect(adminHidden.body.data.items.some((item: any) => item.id === hiddenSlot.id)).toBe(true);
+  });
 });
 
 describe('Создание слотов (ADMIN)', () => {
@@ -228,6 +256,41 @@ describe('PATCH/DELETE /api/slots/:id', () => {
       .set(authHeader(users.admin.token));
     expect(remove.status).toBe(409);
     expect(remove.body.error.code).toBe('SLOT_HAS_BOOKINGS');
+  });
+
+  it('переносит время и меняет статус свободного слота, проверяя пересечения и прошлое', async () => {
+    const slot = await createSlot(venueId, futureDate(25, 10));
+    const newStart = futureDate(25, 12);
+    const newEnd = new Date(newStart.getTime() + 2 * 3600 * 1000);
+
+    const updated = await request(app())
+      .patch(`/api/slots/${slot.id}`)
+      .set(authHeader(users.admin.token))
+      .send({ startTime: newStart.toISOString(), endTime: newEnd.toISOString(), status: 'BLOCKED' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      startTime: newStart.toISOString(),
+      endTime: newEnd.toISOString(),
+      status: 'BLOCKED',
+    });
+
+    const another = await createSlot(venueId, futureDate(26, 10));
+    const overlap = await request(app())
+      .patch(`/api/slots/${another.id}`)
+      .set(authHeader(users.admin.token))
+      .send({ startTime: newStart.toISOString(), endTime: newEnd.toISOString() });
+    expect(overlap.status).toBe(409);
+    expect(overlap.body.error.code).toBe('SLOT_OVERLAP');
+
+    const toPast = await request(app())
+      .patch(`/api/slots/${another.id}`)
+      .set(authHeader(users.admin.token))
+      .send({
+        startTime: new Date(Date.now() - 12 * 3600 * 1000).toISOString(),
+        endTime: new Date(Date.now() - 11 * 3600 * 1000).toISOString(),
+      });
+    expect(toPast.status).toBe(400);
+    expect(toPast.body.error.code).toBe('SLOT_IN_PAST');
   });
 
   it('удаляет свободный слот и возвращает 404 для отсутствующего', async () => {

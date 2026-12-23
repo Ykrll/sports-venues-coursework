@@ -18,48 +18,39 @@ const subscriptionInclude = {
 type SubscriptionWithUser = Prisma.SubscriptionGetPayload<{
   include: typeof subscriptionInclude;
 }>;
+type SubscriptionRecord = Subscription & { user?: SubscriptionWithUser['user'] };
 
-const PLAN_CONFIG: Record<SubscriptionType, { discount: number; days: number }> = {
-  MONTHLY: { discount: 10, days: 30 },
-  YEARLY: { discount: 20, days: 365 },
+const PLAN_CONFIG: Record<SubscriptionType, { discount: number; price: number; days: number }> = {
+  MONTHLY: { discount: 10, price: 29, days: 30 },
+  YEARLY: { discount: 20, price: 199, days: 365 },
 };
 
-export function mapSubscription(subscription: SubscriptionWithUser, now = new Date()) {
+const SUBSCRIPTION_PLANS = (Object.keys(PLAN_CONFIG) as SubscriptionType[]).map((type) => ({
+  type,
+  ...PLAN_CONFIG[type],
+}));
+
+export function mapSubscription(subscription: SubscriptionRecord, now = new Date()) {
+  const { user } = subscription;
   return {
     id: subscription.id,
     userId: subscription.userId,
     type: subscription.type,
     discount: subscription.discount,
+    price: subscription.price,
     validFrom: subscription.validFrom,
     validUntil: subscription.validUntil,
     isActive:
       subscription.isActive &&
       subscription.validFrom.getTime() <= now.getTime() &&
       subscription.validUntil.getTime() > now.getTime(),
-    user: subscription.user,
+    ...(user ? { user } : {}),
     createdAt: subscription.createdAt,
     updatedAt: subscription.updatedAt,
   };
 }
 
 export type SubscriptionDto = ReturnType<typeof mapSubscription>;
-
-function mapSubscriptionWithoutUser(subscription: Subscription, now = new Date()) {
-  return {
-    id: subscription.id,
-    userId: subscription.userId,
-    type: subscription.type,
-    discount: subscription.discount,
-    validFrom: subscription.validFrom,
-    validUntil: subscription.validUntil,
-    isActive:
-      subscription.isActive &&
-      subscription.validFrom.getTime() <= now.getTime() &&
-      subscription.validUntil.getTime() > now.getTime(),
-    createdAt: subscription.createdAt,
-    updatedAt: subscription.updatedAt,
-  };
-}
 
 export const subscriptionService = {
   async getMy(userId: string) {
@@ -69,12 +60,10 @@ export const subscriptionService = {
       orderBy: { createdAt: 'desc' },
     });
 
-    const items = subscriptions.map((subscription) =>
-      mapSubscriptionWithoutUser(subscription, now)
-    );
+    const items = subscriptions.map((subscription) => mapSubscription(subscription, now));
     const active = items.find((item) => item.isActive) ?? null;
 
-    return { items, active };
+    return { items, active, plans: SUBSCRIPTION_PLANS };
   },
 
   async create(userId: string, input: CreateSubscriptionInput) {
@@ -93,6 +82,7 @@ export const subscriptionService = {
           userId,
           type: input.type,
           discount: config.discount,
+          price: config.price,
           validFrom: now,
           validUntil,
           isActive: true,

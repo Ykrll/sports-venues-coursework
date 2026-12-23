@@ -54,6 +54,7 @@ services:
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      VENUE_TIMEZONE: ${VENUE_TIMEZONE:-Europe/Minsk}
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +88,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-sports_venues}?schema=public
       FORCE_SEED: ${FORCE_SEED:-false}
+      VENUE_TIMEZONE: ${VENUE_TIMEZONE:-Europe/Minsk}
     entrypoint:
       [
         'sh',
@@ -105,6 +107,7 @@ services:
       dockerfile: src/apps/web/Dockerfile
       args:
         VITE_API_URL: /api
+        VITE_VENUE_TIMEZONE: ${VITE_VENUE_TIMEZONE:-Europe/Minsk}
     image: sports-venues-web:local
     container_name: sports-venues-web
     restart: unless-stopped

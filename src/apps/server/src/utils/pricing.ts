@@ -1,3 +1,5 @@
+import { getVenueNow } from './dates';
+
 export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -19,9 +21,17 @@ export function applyDiscount(basePrice: number, discountPercent: number): numbe
  * Правила возврата:
  *  - более 24 часов до начала слота — 100 %;
  *  - от 12 до 24 часов включительно — 50 %;
- *  - менее 12 часов — 0 %.
+ *  - менее 12 часов — 0 %;
+ *  - отмена администратором — всегда 100 %.
  */
-export function calculateRefundPercent(startTime: Date, now: Date = new Date()): number {
+export function calculateRefundPercent(
+  startTime: Date,
+  now: Date = getVenueNow(),
+  forceFullRefund = false
+): number {
+  if (forceFullRefund) {
+    return 100;
+  }
   const msBeforeStart = startTime.getTime() - now.getTime();
   if (msBeforeStart <= 0) {
     return 0;

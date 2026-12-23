@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { paginationQuerySchema, uuidSchema } from './common.schemas';
+import {
+  NO_NULL_BYTE_MESSAGE,
+  noNullByte,
+  paginationQuerySchema,
+  uuidSchema,
+} from './common.schemas';
 
 export const listReviewsQuerySchema = paginationQuerySchema.extend({
   venueId: uuidSchema.optional(),
@@ -18,7 +23,12 @@ export const listReviewsQuerySchema = paginationQuerySchema.extend({
 
 const optionalComment = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-  z.string().trim().max(2000, 'Комментарий не должен превышать 2000 символов').optional()
+  z
+    .string()
+    .trim()
+    .max(2000, 'Комментарий не должен превышать 2000 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
+    .optional()
 );
 
 export const createReviewSchema = z.object({
@@ -40,7 +50,14 @@ export const updateReviewSchema = z
       .max(5, 'Оценка должна быть от 1 до 5')
       .optional(),
     comment: z
-      .union([z.string().trim().max(2000, 'Комментарий не должен превышать 2000 символов'), z.null()])
+      .union([
+        z
+          .string()
+          .trim()
+          .max(2000, 'Комментарий не должен превышать 2000 символов')
+          .refine(noNullByte, NO_NULL_BYTE_MESSAGE),
+        z.null(),
+      ])
       .optional(),
   })
   .refine((data) => data.rating !== undefined || data.comment !== undefined, {

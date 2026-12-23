@@ -40,6 +40,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
     setUser(null);
+    if (typeof caches !== 'undefined') {
+      void caches.delete('api-cache').catch(() => false);
+      void caches.delete('public-api-cache').catch(() => false);
+    }
   }, []);
 
   const refreshUser = useCallback(async () => {

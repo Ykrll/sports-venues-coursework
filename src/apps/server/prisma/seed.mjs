@@ -4,8 +4,32 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const VENUE_TIMEZONE = process.env.VENUE_TIMEZONE || 'Europe/Minsk';
 
-function startOfUtcDay(date) {
+// Слоты хранятся как «настенное» время площадки в UTC-полях.
+function getVenueNow(now = new Date()) {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: VENUE_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = {};
+  for (const part of formatter.formatToParts(now)) {
+    if (part.type !== 'literal') {
+      parts[part.type] = Number(part.value);
+    }
+  }
+  return new Date(
+    Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+  );
+}
+
+function startOfDay(date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
@@ -128,9 +152,10 @@ async function main() {
     venues.push(await prisma.venue.create({ data }));
   }
 
-  const today = startOfUtcDay(new Date());
+  const venueNow = getVenueNow();
+  const today = startOfDay(venueNow);
   const futureSlots = [];
-  const currentHour = new Date().getUTCHours();
+  const currentHour = venueNow.getUTCHours();
 
   for (let day = 0; day < 14; day += 1) {
     const dayDate = new Date(today.getTime() + day * DAY_MS);
@@ -168,6 +193,12 @@ async function main() {
     },
     {
       venueId: venues[1].id,
+      startTime: atUtc(yesterday, 18),
+      endTime: atUtc(yesterday, 19),
+      status: 'BOOKED',
+    },
+    {
+      venueId: venues[2].id,
       startTime: atUtc(yesterday, 18),
       endTime: atUtc(yesterday, 19),
       status: 'BOOKED',
@@ -218,6 +249,21 @@ async function main() {
     },
   });
 
+  // Подтверждённая оплаченная бронь на прошедший слот — администратор может завершить её.
+  await prisma.booking.create({
+    data: {
+      userId: user1.id,
+      slotId: createdPastSlots[3].id,
+      status: 'CONFIRMED',
+      basePrice: venues[2].pricePerHour,
+      discountPercent: 0,
+      totalPrice: venues[2].pricePerHour,
+      paymentStatus: 'PAID',
+      paymentId: 'mock_seed_tennis_past',
+      notes: 'Оплаченная бронь на прошедший слот (ожидает завершения)',
+    },
+  });
+
   await prisma.review.createMany({
     data: [
       {
@@ -248,6 +294,7 @@ async function main() {
       userId: user2.id,
       type: 'MONTHLY',
       discount: 10,
+      price: 29,
       validFrom: new Date(now.getTime() - DAY_MS),
       validUntil: new Date(now.getTime() + 29 * DAY_MS),
       isActive: true,

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { emailSchema, passwordSchema } from './common.schemas';
+import {
+  NO_NULL_BYTE_MESSAGE,
+  emailSchema,
+  noNullByte,
+  passwordSchema,
+} from './common.schemas';
 
 const optionalPhone = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -18,7 +23,8 @@ export const registerSchema = z.object({
     .string({ required_error: 'Укажите имя' })
     .trim()
     .min(2, 'Имя должно содержать минимум 2 символа')
-    .max(100, 'Имя не должно превышать 100 символов'),
+    .max(100, 'Имя не должно превышать 100 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE),
   phone: optionalPhone,
 });
 
@@ -34,6 +40,7 @@ export const updateProfileSchema = z
       .trim()
       .min(2, 'Имя должно содержать минимум 2 символа')
       .max(100, 'Имя не должно превышать 100 символов')
+      .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
       .optional(),
     phone: z
       .union([

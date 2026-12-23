@@ -28,16 +28,17 @@ test.describe('Панель администратора', () => {
 
     const venueName = `E2E-площадка-${Date.now()}`;
     await page.getByRole('button', { name: '+ Добавить площадку' }).click();
+    await expect(page).toHaveURL(/\/admin\/venues\/new$/);
 
-    const modal = page.locator('.modal');
-    await expect(modal.getByRole('heading', { name: 'Новая площадка' })).toBeVisible();
-    await modal.locator('label', { hasText: 'Название *' }).locator('input').fill(venueName);
-    await modal.locator('label', { hasText: 'Вид спорта *' }).locator('select').selectOption('BADMINTON');
-    await modal.locator('label', { hasText: 'Адрес *' }).locator('input').fill('г. Минск, ул. Тестовая, 1');
-    await modal.locator('label', { hasText: 'Цена за час, BYN *' }).locator('input').fill('25');
-    await modal.locator('label', { hasText: 'Удобства (через запятую)' }).locator('input').fill('Душ, Парковка');
-    await modal.getByRole('button', { name: 'Сохранить' }).click();
+    await expect(page.getByRole('heading', { name: 'Новая площадка' })).toBeVisible();
+    await page.locator('label', { hasText: 'Название *' }).locator('input').fill(venueName);
+    await page.locator('label', { hasText: 'Вид спорта *' }).locator('select').selectOption('BADMINTON');
+    await page.locator('label', { hasText: 'Адрес *' }).locator('input').fill('г. Минск, ул. Тестовая, 1');
+    await page.locator('label', { hasText: 'Цена за час, BYN *' }).locator('input').fill('25');
+    await page.locator('label', { hasText: 'Удобства (через запятую)' }).locator('input').fill('Душ, Парковка');
+    await page.getByRole('button', { name: 'Сохранить' }).click();
 
+    await expect(page).toHaveURL(/\/admin$/);
     await expect(page.locator('.alert--success')).toContainText(`Площадка «${venueName}» создана`);
     const row = page.locator('table tbody tr', { hasText: venueName });
     await expect(row).toBeVisible();
@@ -46,16 +47,19 @@ test.describe('Панель администратора', () => {
     await expect(row).toContainText('Активна');
 
     await row.getByRole('button', { name: 'Изменить' }).click();
-    await expect(modal.getByRole('heading', { name: 'Редактирование площадки' })).toBeVisible();
-    await modal.locator('label', { hasText: 'Цена за час, BYN *' }).locator('input').fill('30');
-    await modal.getByRole('checkbox').uncheck();
-    await modal.getByRole('button', { name: 'Сохранить' }).click();
+    await expect(page).toHaveURL(/\/admin\/venues\/[0-9a-f-]+\/edit$/);
+    await expect(page.getByRole('heading', { name: 'Редактирование площадки' })).toBeVisible();
+    await page.locator('label', { hasText: 'Цена за час, BYN *' }).locator('input').fill('30');
+    await page.getByRole('checkbox').uncheck();
+    await page.getByRole('button', { name: 'Сохранить' }).click();
 
+    await expect(page).toHaveURL(/\/admin$/);
     await expect(page.locator('.alert--success')).toContainText(`Площадка «${venueName}» обновлена`);
     await expect(row).toContainText('30 BYN');
     await expect(row).toContainText('Скрыта');
 
     await row.getByRole('button', { name: 'Удалить' }).click();
+    const modal = page.locator('.modal');
     await expect(modal.getByRole('heading', { name: 'Удаление площадки' })).toBeVisible();
     await modal.getByRole('button', { name: 'Удалить', exact: true }).click();
 
@@ -63,7 +67,10 @@ test.describe('Панель администратора', () => {
     await expect(row).toHaveCount(0);
   });
 
-  test('администратор завершает подтверждённую бронь', async ({ page, request }) => {
+  test('администратор завершает подтверждённую бронь только после окончания слота', async ({
+    page,
+    request,
+  }) => {
     const loginResponse = await request.post('/api/auth/login', {
       data: { email: 'user@sports-venues.com', password: 'password123' },
     });
@@ -72,8 +79,11 @@ test.describe('Панель администратора', () => {
     const headers = { Authorization: `Bearer ${token}` };
 
     const venuesResponse = await request.get('/api/venues?limit=1');
-    const venueId = (await venuesResponse.json()).data.items[0].id as string;
+    const venue = (await venuesResponse.json()).data.items[0] as { id: string; name: string };
+    const venueId = venue.id;
+    const venueName = venue.name;
     const date = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const dateLabel = date.split('-').reverse().join('.');
     const slotsResponse = await request.get(
       `/api/slots?venueId=${venueId}&date=${date}&status=AVAILABLE&limit=20`
     );
@@ -93,13 +103,21 @@ test.describe('Панель администратора', () => {
     await page.getByRole('tab', { name: 'Бронирования' }).click();
     await expect(page.getByRole('heading', { name: 'Все бронирования' })).toBeVisible();
 
-    const row = page.locator('table tbody tr', { hasText: 'user@sports-venues.com' }).first();
-    await expect(row).toBeVisible();
-    await expect(row.locator('.badge--booking-confirmed')).toHaveText('Подтверждено');
-    await row.getByRole('button', { name: 'Завершить' }).click();
+    // Будущая подтверждённая бронь: завершить её ещё нельзя.
+    const futureRow = page
+      .locator('table tbody tr', { hasText: venueName })
+      .filter({ hasText: dateLabel })
+      .filter({ has: page.locator('.badge--booking-confirmed') });
+    await expect(futureRow).toBeVisible();
+    await expect(futureRow.getByRole('button', { name: 'Завершить' })).toHaveCount(0);
+
+    // Прошедшая подтверждённая бронь из демо-данных: завершение доступно.
+    const pastRow = page.locator('table tbody tr', { hasText: 'Теннисный корт' });
+    await expect(pastRow.locator('.badge--booking-confirmed')).toBeVisible();
+    await pastRow.getByRole('button', { name: 'Завершить' }).click();
 
     await expect(page.locator('.alert--success')).toContainText('завершено');
-    await expect(row.locator('.badge--booking-completed')).toHaveText('Завершено');
-    await expect(row.getByRole('button', { name: 'Завершить' })).toHaveCount(0);
+    await expect(pastRow.locator('.badge--booking-completed')).toHaveText('Завершено');
+    await expect(pastRow.getByRole('button', { name: 'Завершить' })).toHaveCount(0);
   });
 });

@@ -152,6 +152,7 @@ model Subscription {
   userId     String
   type       SubscriptionType
   discount   Int
+  price      Float            @default(0)
   validFrom  DateTime         @default(now())
   validUntil DateTime
   isActive   Boolean          @default(true)

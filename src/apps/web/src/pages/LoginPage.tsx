@@ -114,7 +114,7 @@ export function LoginPage() {
         </p>
       </div>
 
-      <aside className="auth-aside">
+      <div className="auth-aside">
         <h2>Почему «Играем?»</h2>
         <ul className="feature-list">
           <li>
@@ -130,7 +130,7 @@ export function LoginPage() {
             <strong>Отзывы после игры.</strong> Оставляйте отзыв после завершённой брони.
           </li>
         </ul>
-      </aside>
+      </div>
     </div>
   );
 }

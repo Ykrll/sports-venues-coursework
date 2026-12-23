@@ -13,13 +13,13 @@ export function StarRating({ value, size = 'md', showValue = true, count }: Star
   const stars = [1, 2, 3, 4, 5];
 
   return (
-    <span className={`stars stars--${size}`} aria-label={`Рейтинг ${value.toFixed(1)} из 5`}>
-      <span className="stars__icons" aria-hidden="true">
+    <span className={`stars stars--${size}`}>
+      <span className="stars__icons" role="img" aria-label={`Рейтинг ${value.toFixed(1)} из 5`}>
         {stars.map((star) => {
           const fill = rounded >= star ? 'full' : rounded >= star - 0.5 ? 'half' : 'empty';
           const gradientId = `${uniqueId}-half-${star}`;
           return (
-            <svg key={star} viewBox="0 0 20 20" className={`star star--${fill}`}>
+            <svg key={star} viewBox="0 0 20 20" className={`star star--${fill}`} aria-hidden="true">
               {fill === 'half' && (
                 <defs>
                   <linearGradient id={gradientId}>

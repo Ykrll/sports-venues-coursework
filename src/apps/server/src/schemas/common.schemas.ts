@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 export const uuidSchema = z.string().uuid('Некорректный идентификатор');
 
+export const NO_NULL_BYTE_MESSAGE = 'Текст содержит недопустимый управляющий символ';
+export const noNullByte = (value: string): boolean => !value.includes('\u0000');
+
 export const idParamsSchema = z.object({
   id: uuidSchema,
 });

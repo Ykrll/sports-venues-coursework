@@ -58,6 +58,12 @@ describe('pricing: расчёт стоимости и возврата', () => {
     expect(calculateRefundPercent(now, now)).toBe(0);
   });
 
+  it('возвращает 100 % при отмене администратором независимо от срока', () => {
+    const now = new Date('2026-12-25T10:00:00.000Z');
+    expect(calculateRefundPercent(new Date(now.getTime() + HOUR), now, true)).toBe(100);
+    expect(calculateRefundPercent(new Date(now.getTime() - HOUR), now, true)).toBe(100);
+  });
+
   it('рассчитывает сумму возврата с округлением', () => {
     expect(calculateRefundAmount(90, 100)).toBe(90);
     expect(calculateRefundAmount(90, 50)).toBe(45);

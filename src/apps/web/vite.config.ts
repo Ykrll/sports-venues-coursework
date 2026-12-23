@@ -40,12 +40,23 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [
+          /^\/api(\/|$)/,
+          /^\/api-docs(\/|$)/,
+          /^\/openapi\.json$/,
+          /^\/health$/,
+          /^\/ready$/,
+          /^\/metrics$/,
+        ],
         runtimeCaching: [
           {
-            urlPattern: /\/api\//,
+            // Кэшируем только публичные GET-запросы каталога; личные данные не кэшируются.
+            urlPattern: ({ url, request }: { url: URL; request: Request }) =>
+              request.method === 'GET' &&
+              /^\/api\/(venues|slots|reviews)(\/|$)/.test(url.pathname),
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'api-cache',
+              cacheName: 'public-api-cache',
               networkTimeoutSeconds: 3,
               expiration: {
                 maxEntries: 50,
@@ -68,6 +79,22 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
       },
+      '/openapi.json': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/health': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/ready': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/metrics': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       '/ws': {
         target: apiTarget.replace(/^http/, 'ws'),
         ws: true,
@@ -79,6 +106,22 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/openapi.json': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/health': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/ready': {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      '/metrics': {
         target: apiTarget,
         changeOrigin: true,
       },

@@ -16,7 +16,9 @@ RUN pnpm install --frozen-lockfile --filter @sports-venues/web...
 FROM deps AS build
 COPY src/apps/web ./src/apps/web
 ARG VITE_API_URL=/api
+ARG VITE_VENUE_TIMEZONE=Europe/Minsk
 ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_VENUE_TIMEZONE=$VITE_VENUE_TIMEZONE
 RUN pnpm --filter @sports-venues/web build
 
 # ---------- Раздача статики через nginx ----------

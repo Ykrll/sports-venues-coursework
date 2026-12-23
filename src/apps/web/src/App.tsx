@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { AdminPage } from './pages/AdminPage';
+import { VenueFormPage } from './pages/admin/VenueFormPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
@@ -51,6 +52,22 @@ export function App() {
               element={
                 <ProtectedRoute adminOnly>
                   <AdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/venues/new"
+              element={
+                <ProtectedRoute adminOnly>
+                  <VenueFormPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/venues/:id/edit"
+              element={
+                <ProtectedRoute adminOnly>
+                  <VenueFormPage />
                 </ProtectedRoute>
               }
             />

@@ -5,7 +5,9 @@ import { sendSuccess } from '../utils/response';
 export const slotController = {
   async list(req: Request, res: Response) {
     const query = req.query as unknown as Parameters<typeof slotService.list>[0];
-    const result = await slotService.list(query);
+    const result = await slotService.list(query, {
+      includeInactive: req.user?.role === 'ADMIN',
+    });
     sendSuccess(res, result);
   },
 

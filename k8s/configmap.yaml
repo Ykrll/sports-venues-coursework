@@ -13,3 +13,4 @@ data:
   CORS_ORIGIN: '*'
   PAYMENT_PROVIDER: mock
   LOG_LEVEL: info
+  VENUE_TIMEZONE: Europe/Minsk

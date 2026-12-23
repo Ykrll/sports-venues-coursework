@@ -1,9 +1,20 @@
 import { z } from 'zod';
-import { dateOnlySchema, paginationQuerySchema, uuidSchema } from './common.schemas';
+import {
+  NO_NULL_BYTE_MESSAGE,
+  dateOnlySchema,
+  noNullByte,
+  paginationQuerySchema,
+  uuidSchema,
+} from './common.schemas';
 
 const optionalNotes = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-  z.string().trim().max(500, 'Комментарий не должен превышать 500 символов').optional()
+  z
+    .string()
+    .trim()
+    .max(500, 'Комментарий не должен превышать 500 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
+    .optional()
 );
 
 export const createBookingSchema = z.object({
@@ -33,6 +44,7 @@ export const cancelBookingSchema = z.object({
     .string()
     .trim()
     .max(500, 'Причина не должна превышать 500 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
     .optional(),
 });
 
@@ -40,5 +52,10 @@ export const updateBookingStatusSchema = z.object({
   status: z.enum(['COMPLETED', 'CANCELLED'], {
     errorMap: () => ({ message: 'Администратор может установить статус COMPLETED или CANCELLED' }),
   }),
-  reason: z.string().trim().max(500, 'Причина не должна превышать 500 символов').optional(),
+  reason: z
+    .string()
+    .trim()
+    .max(500, 'Причина не должна превышать 500 символов')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
+    .optional(),
 });

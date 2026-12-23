@@ -48,7 +48,8 @@ export const authApi = {
 export const venuesApi = {
   list: (params: VenueListParams = {}) =>
     apiGet<Paginated<Venue>>('/venues', compactParams({ ...params })),
-  getById: (id: string) => apiGet<Venue>(`/venues/${id}`),
+  getById: (id: string, params: { includeInactive?: boolean } = {}) =>
+    apiGet<Venue>(`/venues/${id}`, compactParams({ ...params })),
   create: (data: CreateVenueRequest) => apiPost<Venue>('/venues', data),
   update: (id: string, data: UpdateVenueRequest) => apiPatch<Venue>(`/venues/${id}`, data),
   remove: (id: string) => apiDelete<{ message: string }>(`/venues/${id}`),

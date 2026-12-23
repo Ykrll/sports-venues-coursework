@@ -20,20 +20,13 @@ export function Layout() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
 
-  const { connected, lastEvent } = useRealtime();
+  const { connected } = useRealtime();
 
   useEffect(() => {
     if (mainRef.current) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [location.pathname]);
-
-  useEffect(() => {
-    if (lastEvent && lastEvent.event !== 'connected') {
-      // Событие доступно в консоли для отладки; UI обновляется на страницах.
-      console.debug('[realtime]', lastEvent.event, lastEvent.payload);
-    }
-  }, [lastEvent]);
 
   const handleLogout = () => {
     logout();

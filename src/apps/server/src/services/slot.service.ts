@@ -4,7 +4,7 @@ import { prisma } from '../lib/prisma';
 import { broadcastEvent } from '../lib/ws';
 import { badRequest, conflict, notFound } from '../utils/errors';
 import { buildPagination, type PaginatedData } from '../utils/response';
-import { parseDateOnlyEndExclusive, parseDateOnlyStart } from '../utils/dates';
+import { getVenueNow, parseDateOnlyEndExclusive, parseDateOnlyStart } from '../utils/dates';
 import type {
   bulkCreateSlotsSchema,
   createSlotSchema,
@@ -55,22 +55,33 @@ function timeToMinutes(time: string): number {
 }
 
 export const slotService = {
-  async list(query: ListSlotsQuery): Promise<PaginatedData<SlotDto>> {
+  async list(
+    query: ListSlotsQuery,
+    options: { includeInactive?: boolean } = {}
+  ): Promise<PaginatedData<SlotDto>> {
+    const includeInactive = options.includeInactive === true;
     const where: Prisma.SlotWhereInput = {
       ...(query.venueId ? { venueId: query.venueId } : {}),
       ...(query.status ? { status: query.status } : {}),
+      ...(includeInactive ? {} : { venue: { isActive: true } }),
     };
 
+    const startTime: Prisma.DateTimeFilter = {
+      ...(includeInactive ? {} : { gt: getVenueNow() }),
+    };
     if (query.date) {
-      where.startTime = {
-        gte: parseDateOnlyStart(query.date),
-        lt: parseDateOnlyEndExclusive(query.date),
-      };
+      startTime.gte = parseDateOnlyStart(query.date);
+      startTime.lt = parseDateOnlyEndExclusive(query.date);
     } else if (query.dateFrom || query.dateTo) {
-      where.startTime = {
-        ...(query.dateFrom ? { gte: parseDateOnlyStart(query.dateFrom) } : {}),
-        ...(query.dateTo ? { lt: parseDateOnlyEndExclusive(query.dateTo) } : {}),
-      };
+      if (query.dateFrom) {
+        startTime.gte = parseDateOnlyStart(query.dateFrom);
+      }
+      if (query.dateTo) {
+        startTime.lt = parseDateOnlyEndExclusive(query.dateTo);
+      }
+    }
+    if (Object.keys(startTime).length > 0) {
+      where.startTime = startTime;
     }
 
     const orderBy: Prisma.SlotOrderByWithRelationInput[] = [
@@ -119,7 +130,7 @@ export const slotService = {
       throw badRequest('Время окончания должно быть позже времени начала', 'INVALID_TIME_RANGE');
     }
 
-    if (startTime.getTime() <= Date.now()) {
+    if (startTime.getTime() <= getVenueNow().getTime()) {
       throw badRequest('Нельзя создать слот в прошлом', 'SLOT_IN_PAST');
     }
 
@@ -180,7 +191,7 @@ export const slotService = {
     const dailyStartMinutes = timeToMinutes(input.dailyStart);
     const dailyEndMinutes = timeToMinutes(input.dailyEnd);
     const durationMs = input.durationMinutes * 60 * 1000;
-    const now = Date.now();
+    const now = getVenueNow().getTime();
     const daysCount = Math.round((rangeEnd.getTime() - rangeStart.getTime()) / DAY_MS);
 
     const candidates: Array<{
@@ -268,7 +279,7 @@ export const slotService = {
     }
 
     if (timeChanged) {
-      if (newStart.getTime() <= Date.now()) {
+      if (newStart.getTime() <= getVenueNow().getTime()) {
         throw badRequest('Нельзя перенести слот в прошлое', 'SLOT_IN_PAST');
       }
 
