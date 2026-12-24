@@ -12,7 +12,9 @@ export const slotController = {
   },
 
   async getById(req: Request, res: Response) {
-    const slot = await slotService.getById(req.params.id);
+    const slot = await slotService.getById(req.params.id, {
+      includeInactive: req.user?.role === 'ADMIN',
+    });
     sendSuccess(res, slot);
   },
 

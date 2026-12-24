@@ -158,6 +158,12 @@ describe('venueFormSchema', () => {
       expect(errors.imageUrl).toContain('/ или http');
       expect(errors.type).toBeTruthy();
     }
+
+    const nullByte = venueFormSchema.safeParse({ ...valid, imageUrl: '/images/a\u0000.svg' });
+    expect(nullByte.success).toBe(false);
+    if (!nullByte.success) {
+      expect(zodToFieldErrors(nullByte.error).imageUrl).toContain('недопустимый');
+    }
   });
 
   it('сохраняет только первое сообщение для каждого поля', () => {

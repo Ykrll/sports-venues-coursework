@@ -76,6 +76,7 @@ export const venueFormSchema = z.object({
     .string()
     .trim()
     .max(500, 'Ссылка слишком длинная')
+    .refine((value) => !value.includes('\u0000'), 'Ссылка содержит недопустимый символ')
     .refine(
       (value) => value === '' || value.startsWith('/') || /^https?:\/\//.test(value),
       'Ссылка должна начинаться с / или http(s)://'

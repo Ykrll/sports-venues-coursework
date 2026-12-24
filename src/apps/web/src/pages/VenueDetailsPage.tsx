@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { bookingsApi, reviewsApi, slotsApi, subscriptionsApi, venuesApi } from '../api/services';
 import { Modal } from '../components/Modal';
@@ -25,6 +25,7 @@ import {
   formatTime,
   getDurationHours,
   getNextDays,
+  isSlotPast,
 } from '../utils/date';
 import { getErrorMessage } from '../utils/errors';
 import { SLOT_STATUS_LABELS, VENUE_TYPE_LABELS } from '../utils/labels';
@@ -39,6 +40,8 @@ export function VenueDetailsPage() {
 
   const days = useMemo(() => getNextDays(DAYS_COUNT), []);
   const [selectedDate, setSelectedDate] = useState(() => formatDateInput(days[0]));
+  const initialAutoSwitchDoneRef = useRef(false);
+  const slotsRequestRef = useRef(0);
 
   const [venue, setVenue] = useState<Venue | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -88,6 +91,7 @@ export function VenueDetailsPage() {
     if (!id) {
       return;
     }
+    const requestId = ++slotsRequestRef.current;
     setSlotsLoading(true);
     setSlotsError('');
     try {
@@ -97,21 +101,29 @@ export function VenueDetailsPage() {
         limit: 100,
         sort: 'start_asc',
       });
-      if (
-        result.items.length === 0 &&
-        selectedDate === formatDateInput(days[0]) &&
-        result.pagination.total === 0
-      ) {
-        // Если на сегодня слотов уже не осталось, автоматически открываем завтрашний день.
-        setSelectedDate(formatDateInput(days[1]));
+      if (requestId !== slotsRequestRef.current) {
         return;
       }
-      setSlots(result.items);
+      // Прошедшие слоты (видны администратору) не показываем как доступные для брони.
+      const upcomingSlots = result.items.filter((slot) => !isSlotPast(slot.startTime));
+      if (!initialAutoSwitchDoneRef.current) {
+        initialAutoSwitchDoneRef.current = true;
+        if (selectedDate === formatDateInput(days[0]) && upcomingSlots.length === 0) {
+          // Только при первом открытии: если на сегодня слотов не осталось, открываем завтра.
+          setSelectedDate(formatDateInput(days[1]));
+          return;
+        }
+      }
+      setSlots(upcomingSlots);
     } catch (loadError) {
-      setSlots([]);
-      setSlotsError(getErrorMessage(loadError, 'Не удалось загрузить расписание'));
+      if (requestId === slotsRequestRef.current) {
+        setSlots([]);
+        setSlotsError(getErrorMessage(loadError, 'Не удалось загрузить расписание'));
+      }
     } finally {
-      setSlotsLoading(false);
+      if (requestId === slotsRequestRef.current) {
+        setSlotsLoading(false);
+      }
     }
   }, [id, selectedDate, days]);
 
@@ -165,6 +177,11 @@ export function VenueDetailsPage() {
   useEffect(() => {
     void loadVenue();
   }, [loadVenue]);
+
+  useEffect(() => {
+    initialAutoSwitchDoneRef.current = false;
+    setSelectedDate(formatDateInput(days[0]));
+  }, [id, days]);
 
   useEffect(() => {
     void loadSlots();

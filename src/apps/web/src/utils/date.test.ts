@@ -15,6 +15,7 @@ import {
   getNextDays,
   getTodayVenue,
   getVenueNow,
+  isSlotPast,
 } from './date';
 
 function bookingAt(startTime: string, paymentStatus: Booking['paymentStatus'], totalPrice = 40): Booking {
@@ -76,11 +77,16 @@ describe('date: время площадки', () => {
     ]);
   });
 
-  it('собирает ISO-строку из даты и времени и считает длительность', () => {
+  it('собирает ISO-строку из даты и времени, определяет прошедшие слоты и считает длительность', () => {
     const iso = combineDateAndTimeToIso('2026-12-25', '18:00');
     expect(iso).toBe('2026-12-25T18:00:00.000Z');
     expect(getDurationHours(iso, '2026-12-25T19:30:00.000Z')).toBe(1.5);
     expect(getDurationHours('invalid', iso)).toBe(0);
+
+    const now = new Date('2026-12-25T18:00:00.000Z');
+    expect(isSlotPast('2026-12-25T17:59:00.000Z', now)).toBe(true);
+    expect(isSlotPast('2026-12-25T18:00:00.000Z', now)).toBe(true);
+    expect(isSlotPast('2026-12-25T18:01:00.000Z', now)).toBe(false);
   });
 
   it('форматирует цену в BYN', () => {

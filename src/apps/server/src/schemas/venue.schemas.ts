@@ -18,6 +18,7 @@ const optionalImageUrl = z.preprocess(
     .string()
     .trim()
     .max(500, 'Ссылка на изображение слишком длинная')
+    .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
     .refine(
       (value) => value.startsWith('/') || /^https?:\/\//.test(value),
       'Ссылка должна начинаться с / или http(s)://'
@@ -100,6 +101,7 @@ export const updateVenueSchema = z
           .string()
           .trim()
           .max(500, 'Ссылка на изображение слишком длинная')
+          .refine(noNullByte, NO_NULL_BYTE_MESSAGE)
           .refine(
             (value) => value.startsWith('/') || /^https?:\/\//.test(value),
             'Ссылка должна начинаться с / или http(s)://'

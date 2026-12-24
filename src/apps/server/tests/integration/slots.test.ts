@@ -53,6 +53,10 @@ describe('GET /api/slots', () => {
   it('валидирует диапазон дат', async () => {
     const response = await request(app()).get('/api/slots?dateFrom=2026-12-31&dateTo=2026-12-01');
     expect(response.status).toBe(400);
+
+    const hugePage = await request(app()).get('/api/slots?page=1e99');
+    expect(hugePage.status).toBe(400);
+    expect(hugePage.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('скрывает прошедшие слоты и слоты скрытых площадок от гостей, но показывает администратору', async () => {
@@ -81,6 +85,24 @@ describe('GET /api/slots', () => {
       .set(authHeader(users.admin.token));
     expect(adminHidden.status).toBe(200);
     expect(adminHidden.body.data.items.some((item: any) => item.id === hiddenSlot.id)).toBe(true);
+
+    const guestHiddenSlot = await request(app()).get(`/api/slots/${hiddenSlot.id}`);
+    expect(guestHiddenSlot.status).toBe(404);
+    expect(guestHiddenSlot.body.error.code).toBe('NOT_FOUND');
+
+    const userHiddenSlot = await request(app())
+      .get(`/api/slots/${hiddenSlot.id}`)
+      .set(authHeader(users.user.token));
+    expect(userHiddenSlot.status).toBe(404);
+
+    const adminHiddenSlot = await request(app())
+      .get(`/api/slots/${hiddenSlot.id}`)
+      .set(authHeader(users.admin.token));
+    expect(adminHiddenSlot.status).toBe(200);
+    expect(adminHiddenSlot.body.data.id).toBe(hiddenSlot.id);
+
+    const guestActiveSlot = await request(app()).get(`/api/slots/${past.id}`);
+    expect(guestActiveSlot.status).toBe(200);
   });
 });
 

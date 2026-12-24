@@ -106,9 +106,13 @@ export const slotService = {
     };
   },
 
-  async getById(id: string): Promise<SlotDto> {
-    const slot = await prisma.slot.findUnique({
-      where: { id },
+  async getById(id: string, options: { includeInactive?: boolean } = {}): Promise<SlotDto> {
+    const includeInactive = options.includeInactive === true;
+    const slot = await prisma.slot.findFirst({
+      where: {
+        id,
+        ...(includeInactive ? {} : { venue: { isActive: true } }),
+      },
       include: slotInclude,
     });
     if (!slot) {

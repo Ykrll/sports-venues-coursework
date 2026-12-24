@@ -39,6 +39,7 @@ router.post(
 
 router.get(
   '/:id',
+  optionalAuthenticate,
   validate(idParamsSchema, 'params'),
   asyncHandler(slotController.getById)
 );

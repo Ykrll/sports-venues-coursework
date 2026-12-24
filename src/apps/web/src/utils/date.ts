@@ -60,6 +60,11 @@ export function combineDateAndTimeToIso(date: string, time: string): string {
   return `${date}T${time}:00.000Z`;
 }
 
+export function isSlotPast(startTime: string | Date, now: Date = getVenueNow()): boolean {
+  const start = typeof startTime === 'string' ? new Date(startTime) : startTime;
+  return start.getTime() <= now.getTime();
+}
+
 export function getDurationHours(startIso: string, endIso: string): number {
   const start = new Date(startIso).getTime();
   const end = new Date(endIso).getTime();

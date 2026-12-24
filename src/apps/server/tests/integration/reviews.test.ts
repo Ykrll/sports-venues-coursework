@@ -226,6 +226,10 @@ describe('GET /api/reviews', () => {
 
     const badVenue = await request(app()).get('/api/reviews?venueId=not-a-uuid');
     expect(badVenue.status).toBe(400);
+
+    const hugePage = await request(app()).get('/api/reviews?page=1e99');
+    expect(hugePage.status).toBe(400);
+    expect(hugePage.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
 

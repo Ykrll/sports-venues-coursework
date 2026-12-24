@@ -54,6 +54,7 @@ export const paginationQuerySchema = z.object({
     .number({ invalid_type_error: 'Некорректный номер страницы' })
     .int('Номер страницы должен быть целым')
     .min(1, 'Номер страницы должен быть не меньше 1')
+    .max(10000, 'Номер страницы слишком большой')
     .default(1),
   limit: z.coerce
     .number({ invalid_type_error: 'Некорректный размер страницы' })
